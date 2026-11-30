@@ -336,16 +336,16 @@
   align-self: center;
 }
 
-.natal .candy-product {
+.natal .candy-grid:not(.candy-desserts) > .candy-product {
   display: grid;
   grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
   align-items: center;
 }
 
 @media (min-width: 641px) and (max-width: 950px) {
-  .natal .candy-grid { grid-template-columns: 1fr; }
+  .natal .candy-grid:not(.candy-desserts) { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 640px) {
-  .natal .candy-product { grid-template-columns: 1fr; }
+  .natal .candy-grid:not(.candy-desserts) > .candy-product { grid-template-columns: 1fr; }
 }
