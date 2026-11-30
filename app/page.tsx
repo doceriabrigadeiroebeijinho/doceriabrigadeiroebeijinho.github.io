@@ -325,10 +325,9 @@ const sweetsCatalogGallery = [
 
 // Fotografias reais para a vitrine visual. Não representam um tamanho ou preço específico.
 const homeCategories = [
-  { id: "colecao-natal", title: "Coleção de Natal", description: "Um Natal mais doce.", photos: [{ file: "natal/colecao-de-chocotones-candy-colors.webp", alt: "Chocotones da coleção Candy Colors" }], href: "/natal", action: "Conheça a coleção" },
-  { id: "cardapio", title: "Bolos", description: "Escolha o tamanho, a massa e o recheio do seu bolo.", photos: [{ file: "decoracoes/bolo-07.webp", alt: "Bolo decorado com morangos" }, { file: "decoracoes/bolo-02.webp", alt: "Bolo com flores brancas" }], href: "/bolos", action: "Ver tamanhos e preços" },
-  { id: "doces-destaque", title: "Doces e Bombons", description: "Monte a sua seleção, dos brigadeiros clássicos aos bombons.", photos: [{ file: "doces-reais/vitrine-02.jpg", alt: "Seleção de doces da doceria" }, { file: "doces-reais/vitrine-01.jpg", alt: "Caixa de bombons decorados" }], href: "/docinhos", action: "Ver sabores e preços" },
-  { id: "presentes-destaque", title: "Presentes e kits", description: "Bentôs, cupcakes e caixas de doces para presentear.", photos: [{ file: "gift-doce-encanto.webp", alt: "Caixa Doce Encanto" }, { file: "gift-bombons.webp", alt: "Caixa de bombons para presente" }], href: "/presentes", action: "Ver opções e valores" },
+  { id: "cardapio", title: "Bolos", description: "Escolha o tamanho, a massa e o recheio do seu bolo.", href: "/bolos", action: "Ver tamanhos e preços" },
+  { id: "doces-destaque", title: "Doces e Bombons", description: "Monte a sua seleção, dos brigadeiros clássicos aos bombons.", href: "/docinhos", action: "Ver sabores e preços" },
+  { id: "presentes-destaque", title: "Presentes e kits", description: "Bentôs, cupcakes e caixas de doces para presentear.", href: "/presentes", action: "Ver opções e valores" },
 ];
 
 
@@ -1410,21 +1409,22 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       </header>
 
 
-      {!showroom && <div className="category-bands">
-        {homeCategories.map(({ id, title, description, photos, href, action }, index) => (
-          <section key={id} id={id} className="category-band">
-            <div className="band-copy">
-              {index === 0 ? <h1>{title}</h1> : <h2>{title}</h2>}
-              <p>{description}</p>
-              <a className="home-category-cta" href={href}>{action} <span aria-hidden="true">→</span></a>
-            </div>
-            <div className="band-photos">
-              {photos.map(({ file, alt }) => (
-                <img key={file} src={`/assets/${file}`} alt={alt} loading={index === 0 ? "eager" : "lazy"} />
-              ))}
-            </div>
-          </section>
-        ))}
+      {!showroom && <div className="doceria-menu">
+        <section className="holiday-intro" id="colecao-natal">
+          <img src="/assets/natal/colecao-de-chocotones-candy-colors.webp" alt="Chocotones da coleção Candy Colors" />
+          <div><p>Coleção de Natal 2026</p><h1>Um Natal mais doce.</h1>
+            <a className="home-category-cta" href="/natal">Conheça a coleção →</a>
+          </div>
+        </section>
+        <nav className="menu-index" id="cardapio" aria-labelledby="menu-index-title">
+          <h2 id="menu-index-title">Cardápio</h2>
+          <ul>{homeCategories.map(({ id, title, description, href, action }) => (
+            <li key={href} id={id === "cardapio" ? undefined : id}>
+              <a href={href}><strong>{title}</strong><span>{description}</span>
+                <small>{action} →</small></a>
+            </li>
+          ))}</ul>
+        </nav>
       </div>}
       {category === "natal" && <Collection
         add={item => addItem({...item, id: "natal-" + item.name, name: "Natal · " + item.name, type: "gift", step: 1})}
