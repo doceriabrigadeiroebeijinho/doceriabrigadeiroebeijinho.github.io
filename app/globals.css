@@ -7747,22 +7747,13 @@ main.decor-page.boutique-site{
 
 
 .doceria-menu { width: min(860px, 90%); margin: 32px auto 64px; color: var(--cocoa); }
-.holiday-intro { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 5vw, 64px); }
-.holiday-intro img { width: min(38%, 270px); height: auto; border-radius: 48% 48% 12px 12px; }
-.holiday-intro p { font-weight: 600; color: var(--cocoa-2); }
-.holiday-intro h1 { font-size: clamp(2rem, 5vw, 4rem); line-height: 1.05; margin: 10px 0 24px; }
-.menu-index { margin: clamp(36px, 6vw, 80px) auto 0; max-width: 720px; }
-.menu-index h2 { font-size: clamp(1.9rem, 4vw, 3rem); }
-.menu-index ul { list-style: none; padding: 0; margin: 14px 0; }
-.menu-index li { border-top: 1px solid var(--line); }
-.menu-index li a { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 18px 0; color: inherit; }
-.menu-index strong { font-size: 1.35rem; }
-.menu-index span { grid-column: 1; color: var(--cocoa-2); }
-.menu-index small { grid-column: 2; grid-row: 1 / 3; align-self: center; font-weight: 700; }
-.menu-index a:hover strong, .menu-index a:focus-visible strong { text-decoration: underline; }
+.category-intro { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 5vw, 64px); }
+.category-intro img { width: min(38%, 270px); height: auto; border-radius: 48% 48% 12px 12px; }
+.category-intro p { font-weight: 600; color: var(--cocoa-2); }
+.category-intro :is(h1,h2) { font-size: clamp(2rem, 5vw, 4rem); line-height: 1.05; margin: 10px 0 24px; }
 @media (max-width: 600px) {
-  .holiday-intro { flex-direction: column; text-align: center; }
-  .holiday-intro img { width: min(60%, 220px); }
-  .menu-index li a { grid-template-columns: 1fr; }
-  .menu-index small { grid-column: 1; grid-row: auto; margin-top: 5px; }
+  .category-intro { flex-direction: column; text-align: center; }
+  .category-intro img { width: min(60%, 220px); }
 }
+
+.category-intro + .category-intro { margin-top: clamp(40px, 7vw, 84px); }

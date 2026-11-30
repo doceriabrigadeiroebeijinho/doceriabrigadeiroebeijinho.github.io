@@ -325,9 +325,9 @@ const sweetsCatalogGallery = [
 
 // Fotografias reais para a vitrine visual. Não representam um tamanho ou preço específico.
 const homeCategories = [
-  { id: "cardapio", title: "Bolos", description: "Escolha o tamanho, a massa e o recheio do seu bolo.", href: "/bolos", action: "Ver tamanhos e preços" },
-  { id: "doces-destaque", title: "Doces e Bombons", description: "Monte a sua seleção, dos brigadeiros clássicos aos bombons.", href: "/docinhos", action: "Ver sabores e preços" },
-  { id: "presentes-destaque", title: "Presentes e kits", description: "Bentôs, cupcakes e caixas de doces para presentear.", href: "/presentes", action: "Ver opções e valores" },
+  { id: "cardapio", title: "Bolos", description: "Escolha o tamanho, a massa e o recheio do seu bolo.", photo: "decoracoes/bolo-07.webp", alt: "Bolo com morangos", headline: "Bolos para celebrar.", href: "/bolos", action: "Ver tamanhos e preços" },
+  { id: "doces-destaque", title: "Doces e Bombons", description: "Monte a sua seleção, dos brigadeiros clássicos aos bombons.", photo: "doces-reais/vitrine-02.jpg", alt: "Docinhos da casa", headline: "Doces para compartilhar.", href: "/docinhos", action: "Ver sabores e preços" },
+  { id: "presentes-destaque", title: "Presentes e kits", description: "Bentôs, cupcakes e caixas de doces para presentear.", photo: "gift-doce-encanto.webp", alt: "Caixa Doce Encanto", headline: "Um presente doce.", href: "/presentes", action: "Ver opções e valores" },
 ];
 
 
@@ -1410,21 +1410,22 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
 
 
       {!showroom && <div className="doceria-menu">
-        <section className="holiday-intro" id="colecao-natal">
+        <section className="category-intro" id="colecao-natal">
           <img src="/assets/natal/colecao-de-chocotones-candy-colors.webp" alt="Chocotones da coleção Candy Colors" />
           <div><p>Coleção de Natal 2026</p><h1>Um Natal mais doce.</h1>
             <a className="home-category-cta" href="/natal">Conheça a coleção →</a>
           </div>
         </section>
-        <nav className="menu-index" id="cardapio" aria-labelledby="menu-index-title">
-          <h2 id="menu-index-title">Cardápio</h2>
-          <ul>{homeCategories.map(({ id, title, description, href, action }) => (
-            <li key={href} id={id === "cardapio" ? undefined : id}>
-              <a href={href}><strong>{title}</strong><span>{description}</span>
-                <small>{action} →</small></a>
-            </li>
-          ))}</ul>
-        </nav>
+        {homeCategories.map(({ id, title, headline, photo, alt, href, action }) => (
+          <section key={id} id={id} className="category-intro">
+            <img src={`/assets/${photo}`} alt={alt} loading="lazy" />
+            <div>
+              <p>{title}</p>
+              <h2>{headline}</h2>
+              <a className="home-category-cta" href={href}>{action} →</a>
+            </div>
+          </section>
+        ))}
       </div>}
       {category === "natal" && <Collection
         add={item => addItem({...item, id: "natal-" + item.name, name: "Natal · " + item.name, type: "gift", step: 1})}
