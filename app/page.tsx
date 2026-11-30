@@ -3,6 +3,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Collection, NatalBanner } from "./natal/Collection";
+import { ordersClosed } from "./natal/deadline";
 import StorefrontIcon from "./components/StorefrontIcon";
 import { cakeTiers, cakeSizeCatalog, cakeMassPrice, classicFillings, specialFillings, gourmetFillings, sweetGroups, gifts } from "./catalogo/dados";
 import type { CakeTier, SweetGroup, CakeSizeId, CakeFillingType } from "./catalogo/dados";
@@ -349,7 +351,7 @@ const homePhotoGalleries = {
   ],
 } as const;
 
-export default function Home({ category, selectedProduct }: { category?: "bolos" | "docinhos" | "presentes" | "combos"; selectedProduct?:string } = {}) {
+export default function Home({ category, selectedProduct }: { category?: "bolos" | "docinhos" | "presentes" | "combos" | "natal"; selectedProduct?:string } = {}) {
   const focusedCake = category === "bolos" && selectedProduct ? cakeSizeCatalog.find(b=>b.id===selectedProduct) : undefined;
   const showroom = Boolean(category);
   const starterTab = category === "bolos" ? "cakes" : category === "docinhos" ? "sweets" : category ? "gifts" : "choose";
@@ -1275,6 +1277,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   };
 
   const submitOrderDirectly = async () => {
+    if (ordersClosed() && cart.some(item => item.id.startsWith("natal-"))) { setCheckoutStep(0); setToast("As encomendas de Natal encerraram em 22/12/2026."); return; }
     if (cart.length === 0) { setCheckoutStep(0); setToast("Adicione pelo menos um item ao pedido"); return; }
     if (!customer.name.trim() || !customer.phone.trim()) { setCheckoutStep(2); setToast("Preencha nome e WhatsApp para continuar"); return; }
     if (!details.eventDate || !details.eventTime) { setCheckoutStep(1); setToast("Informe a data e o horário da encomenda"); return; }
@@ -1415,7 +1418,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
           </div>
         </div>
         <nav className="boutique-nav" aria-label="Navegação principal">
-          <a href="/natal-candy-colors.html">Natal Candy Colors</a>
+          <a href="/natal" className="natal-link">Coleção de Natal</a>
           <a href="/#como-pedir">Como pedir</a>
           <a href="/#cardapio">Cardápio</a>
           <a href="/bolos">Bolos</a>
@@ -1426,6 +1429,11 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       </header>
 
 
+      {!showroom && <NatalBanner />}
+      {category === "natal" && <Collection
+        add={item => addItem({...item, id: "natal-" + item.name, name: "Natal · " + item.name, type: "gift", step: 1})}
+        openCart={() => {setCheckoutStep(0);setOrderOpen(true);}}
+      />}
       {!showroom && <section className="home-bolo-showcase boutique-showcase home-photo-section" id="cardapio">
         <div className="home-bolo-heading home-photo-heading">
           <h1>Bolos</h1>
@@ -1472,10 +1480,10 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
         <h2>Como pedir</h2>
         <p>Escolha seu produto, personalize e envie sua solicitação. Confirmamos a disponibilidade pelo WhatsApp.</p>
       </section>}
-      {showroom && <section className="storefront-heading boutique-category-heading">
+      {showroom && category !== "natal" && <section className="storefront-heading boutique-category-heading">
         <h1>{category === "bolos" ? (focusedCake ? focusedCake.name : "Bolos") : category === "docinhos" ? "Doces e bombons" : category === "combos" ? "Combos e kits" : "Presentes"}</h1>
       </section>}
-      {showroom && <section className="catalog-section" id="catalogo-produtos">
+      {showroom && category !== "natal" && <section className="catalog-section" id="catalogo-produtos">
         <div className="section-heading">
           <span className="section-kicker">Feito com carinho para suas comemorações</span>
           <h2>{focusedCake ? "Escolha massa, recheio e decoração" : showroom ? (category === "bolos" ? "Escolha seu bolo" : category === "docinhos" ? "Escolha seus docinhos" : category === "combos" ? "Monte seu kit" : "Escolha um presente") : "Outros produtos"}</h2>
