@@ -84,7 +84,7 @@ const collectionPhotos = [
 
 export function NatalShowcase() {
   return (
-    <section className="home-category-section home-photo-section" aria-labelledby="colecao-natal">
+    <section className="home-category-section home-photo-section home-natal-preview" aria-labelledby="colecao-natal">
       <div className="home-category-heading home-photo-heading">
         <h2 id="colecao-natal">Coleção de Natal</h2>
         <a className="home-category-cta" href="/natal">

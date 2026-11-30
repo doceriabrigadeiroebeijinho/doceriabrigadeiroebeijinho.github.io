@@ -7736,3 +7736,7 @@ main.decor-page.boutique-site{
   }
 }
 .boutique-nav a.natal-link {color:#883c55;background:#f9e7e8;border-radius:1rem;padding-inline:.8rem}
+
+.home-page.boutique-site .home-natal-preview .home-photo-gallery img {
+  object-fit: contain;
+}

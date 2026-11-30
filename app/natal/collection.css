@@ -90,9 +90,9 @@
 .natal .candy-heroimg {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
   max-height: 520px;
-  object-position: center 60%;
+  object-position: center;
 }
 .natal .candy-navcat {
   display: flex;
@@ -154,7 +154,7 @@
 .natal .candy-product img {
   width: 100%;
   height: 220px;
-  object-fit: cover;
+  object-fit: contain;
   display: block;
 }
 .natal .candy-info {
@@ -204,8 +204,8 @@
 .natal .candy-mini img {
   width: 100%;
   height: 340px;
-  object-fit: cover;
-  object-position: center 52%;
+  object-fit: contain;
+  object-position: center;
 }
 .natal .candy-mini div {
   padding: 30px;
