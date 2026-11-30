@@ -325,9 +325,9 @@ const sweetsCatalogGallery = [
 
 // Fotografias reais para a vitrine visual. Não representam um tamanho ou preço específico.
 const homeCategories = [
-  { id: "cardapio", title: "Bolos", description: "Escolha o tamanho, a massa e o recheio do seu bolo.", photo: "decoracoes/bolo-07.webp", alt: "Bolo com morangos", headline: "Bolos para celebrar.", href: "/bolos", action: "Ver tamanhos e preços" },
+  { id: "cardapio", title: "Bolos", description: "Escolha o tamanho, a massa e o recheio do seu bolo.", photo: "o-poderoso-samuel.webp", alt: "Bolo azul O Poderoso Samuel, de 10 meses", headline: "Bolos para celebrar.", href: "/bolos", action: "Ver tamanhos e preços" },
   { id: "doces-destaque", title: "Doces e Bombons", description: "Monte a sua seleção, dos brigadeiros clássicos aos bombons.", photo: "doces-reais/vitrine-02.jpg", alt: "Docinhos da casa", headline: "Doces para compartilhar.", href: "/docinhos", action: "Ver sabores e preços" },
-  { id: "presentes-destaque", title: "Presentes e kits", description: "Bentôs, cupcakes e caixas de doces para presentear.", photo: "gift-doce-encanto.webp", alt: "Caixa Doce Encanto", headline: "Um presente doce.", href: "/presentes", action: "Ver opções e valores" },
+  { id: "presentes-destaque", title: "Presentes e kits", description: "Bentôs, cupcakes e caixas de doces para presentear.", photo: "bolo-na-sanduicheira.webp", alt: "Bolo na sanduicheira com família de super-heróis e corações", headline: "Um presente doce.", href: "/presentes", action: "Ver opções e valores" },
 ];
 
 
