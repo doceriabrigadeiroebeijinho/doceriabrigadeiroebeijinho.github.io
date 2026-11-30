@@ -7748,7 +7748,7 @@ main.decor-page.boutique-site{
 
 .doceria-menu { width: min(860px, 90%); margin: 32px auto 64px; color: var(--cocoa); }
 .category-intro { display: flex; align-items: center; justify-content: center; gap: clamp(20px, 5vw, 64px); }
-.category-intro img { width: min(38%, 270px); height: auto; border-radius: 48% 48% 12px 12px; }
+.category-intro img { width: min(38%, 270px); height: auto; aspect-ratio: 4 / 5; flex-shrink: 0; object-fit: contain; background: var(--blush); border-radius: 48% 48% 12px 12px; }
 .category-intro p { font-weight: 600; color: var(--cocoa-2); }
 .category-intro :is(h1,h2) { font-size: clamp(2rem, 5vw, 4rem); line-height: 1.05; margin: 10px 0 24px; }
 @media (max-width: 600px) {
