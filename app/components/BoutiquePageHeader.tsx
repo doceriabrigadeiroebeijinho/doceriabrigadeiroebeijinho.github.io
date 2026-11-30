@@ -16,6 +16,7 @@ export default function BoutiquePageHeader() {
       </div>
     </div>
     <nav className="boutique-nav" aria-label="Navegação principal">
+      <a className="natal-link" href="/natal">Coleção de Natal</a>
       <a href="/#como-pedir">Como pedir</a>
       <a href="/#cardapio">Cardápio</a>
       <a href="/bolos">Bolos</a>

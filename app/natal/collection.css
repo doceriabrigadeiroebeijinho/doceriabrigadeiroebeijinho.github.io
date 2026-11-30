@@ -1,73 +1,362 @@
-.natal *{box-sizing:border-box}
-.natal{scroll-behavior:smooth}
-.natal{margin:0;background:#fffaf7;color:#56372e;font-family:Arial,sans-serif;line-height:1.5}
-.natal header{background:#fffdfb;border-bottom:1px solid #efded9;padding:19px 5%;display:flex;align-items:center;justify-content:space-between;gap:15px}
-.natal .brand{font-family:Georgia,serif;font-size:23px;font-weight:normal;line-height:1.05;color:#74463c}
-.natal .brand small{font:10px Arial;letter-spacing:3px;display:block;margin-top:6px;text-transform:uppercase}
-.natal nav{display:flex;gap:25px;font-size:13px}
-.natal a{color:inherit;text-decoration:none}
-.natal nav a:hover{text-decoration:underline}
-.natal .hero{background:#f9e7e8;display:grid;grid-template-columns:1fr 1fr;min-height:470px;overflow:hidden}
-.natal .herotext{padding:64px 10% 55px;align-self:center}
-.natal .eyebrow{font-size:11px;letter-spacing:3px;font-weight:bold;color:#a34d5c;text-transform:uppercase}
-.natal .hero h1{font:normal 72px/.98 Georgia,serif;margin:20px 0;color:#9b455a}
-.natal .hero h1 em{color:#527d91;font-weight:normal}
-.natal .hero p{font-size:17px;max-width:360px}
-.natal .cta{display:inline-block;margin-top:16px;background:#8d4257;color:white;border-radius:5px;padding:13px 24px;font-weight:bold;font-size:13px}
-.natal .heroimg{width:100%;height:100%;object-fit:cover;max-height:520px;object-position:center 60%}
-.natal .navcat{display:flex;justify-content:center;gap:16px;padding:23px 15px;background:#e9f4fa;border-bottom:1px solid #d5e7ef;flex-wrap:wrap}
-.natal .navcat a{padding:8px 18px;border:1px solid #b3cbd7;border-radius:25px;font-size:13px;background:#f8fcff;color:#4d7185}
-.natal .main{max-width:1280px;margin:auto;padding:0 42px 40px}
-.natal section{padding:45px 0 10px}
-.natal .sectiontitle{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:22px;border-bottom:1px solid #efd9d9;padding-bottom:14px}
-.natal .sectiontitle h2{font:normal 38px/1.1 Georgia,serif;margin:6px 0;color:#884256}
-.natal .sectiontitle p{margin:0;font-size:14px;color:#826c62}
-.natal .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
-.natal .product{border:1px solid #eeded8;background:#fff;border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
-.natal .product img{width:100%;height:220px;object-fit:cover;display:block}
-.natal .info{padding:15px;display:flex;flex-direction:column;flex:1}
-.natal .info h3{font:normal 23px/1.15 Georgia,serif;color:#75473e;margin:0 0 8px}
-.natal .info p{font-size:13px;margin:0 0 15px;color:#735f57;flex:1}
-.natal .prices{display:flex;gap:14px;flex-wrap:wrap;border-top:1px solid #f0e6e2;padding-top:12px}
-.natal .prices small{display:block;color:#806a62;font-size:11px}
-.natal .prices strong{font-size:18px;color:#9b455a;white-space:nowrap}
-.natal .mini{display:grid;grid-template-columns:1fr 1fr;align-items:center;background:#eaf4f9;border-radius:12px;overflow:hidden;margin-top:20px;border:1px solid #d8e8ee}
-.natal .mini img{width:100%;height:340px;object-fit:cover;object-position:center 52%}
-.natal .mini div{padding:30px}
-.natal .mini h3{font:normal 34px Georgia,serif;color:#527d91;margin:8px 0}
-.natal .mini strong{color:#9b455a;font-size:29px}
-.natal .desserts{grid-template-columns:repeat(3,minmax(0,1fr))}
-.natal .desserts .product img{height:auto;aspect-ratio:3/2}
-.natal .order{margin-top:35px;background:#f8e6e8;padding:32px;border-radius:12px;text-align:center}
-.natal .order h2{font:normal 34px Georgia,serif;color:#884256;margin:0 0 10px}
-.natal .order p{font-size:14px;margin:8px auto;max-width:750px}
-.natal footer{text-align:center;padding:25px;background:#e9f4fa;font-size:12px}
-.natal .notice{font-size:11px;color:#88746d;text-align:center;padding:8px;background:#fffdfb}
-@media(max-width:850px){header{flex-wrap:wrap}
-.natal .hero{grid-template-columns:1fr}
-.natal .herotext{padding:35px 7%}
-.natal .hero h1{font-size:53px}
-.natal .heroimg{max-height:380px}
-.natal .main{padding:0 18px 30px}
-.natal .grid, .natal .desserts{grid-template-columns:repeat(2,minmax(0,1fr))}
-.natal .product img{height:190px}
-.natal .sectiontitle{align-items:start;flex-direction:column}
-.natal .mini{grid-template-columns:1fr}
-.natal .mini img{height:300px}
+.natal * {
+  box-sizing: border-box;
 }
-@media(max-width:420px){nav{gap:12px;font-size:11px}
-.natal .info{padding:12px}
-.natal .info h3{font-size:20px}
-.natal .product img{height:165px}
-.natal .prices strong{font-size:16px}
-.natal .grid{gap:10px}
-.natal .hero h1{font-size:48px}
+.natal {
+  scroll-behavior: smooth;
+}
+.natal {
+  margin: 0;
+  background: #fffaf7;
+  color: #56372e;
+  font-family: Arial, sans-serif;
+  line-height: 1.5;
+}
+.natal header {
+  background: #fffdfb;
+  border-bottom: 1px solid #efded9;
+  padding: 19px 5%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+.natal .candy-brand {
+  font-family: Georgia, serif;
+  font-size: 23px;
+  font-weight: normal;
+  line-height: 1.05;
+  color: #74463c;
+}
+.natal .candy-brand small {
+  font: 10px Arial;
+  letter-spacing: 3px;
+  display: block;
+  margin-top: 6px;
+  text-transform: uppercase;
+}
+.natal nav {
+  display: flex;
+  gap: 25px;
+  font-size: 13px;
+}
+.natal a {
+  color: inherit;
+  text-decoration: none;
+}
+.natal nav a:hover {
+  text-decoration: underline;
+}
+.natal .candy-hero {
+  background: #f9e7e8;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  min-height: 470px;
+  overflow: hidden;
+}
+.natal .candy-herotext {
+  padding: 64px 10% 55px;
+  align-self: center;
+}
+.natal .candy-eyebrow {
+  font-size: 11px;
+  letter-spacing: 3px;
+  font-weight: bold;
+  color: #a34d5c;
+  text-transform: uppercase;
+}
+.natal .candy-hero h1 {
+  font:
+    normal 72px/0.98 Georgia,
+    serif;
+  margin: 20px 0;
+  color: #9b455a;
+}
+.natal .candy-hero h1 em {
+  color: #527d91;
+  font-weight: normal;
+}
+.natal .candy-hero p {
+  font-size: 17px;
+  max-width: 360px;
+}
+.natal .candy-cta {
+  display: inline-block;
+  margin-top: 16px;
+  background: #8d4257;
+  color: white;
+  border-radius: 5px;
+  padding: 13px 24px;
+  font-weight: bold;
+  font-size: 13px;
+}
+.natal .candy-heroimg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  max-height: 520px;
+  object-position: center 60%;
+}
+.natal .candy-navcat {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+  padding: 23px 15px;
+  background: #e9f4fa;
+  border-bottom: 1px solid #d5e7ef;
+  flex-wrap: wrap;
+}
+.natal .candy-navcat a {
+  padding: 8px 18px;
+  border: 1px solid #b3cbd7;
+  border-radius: 25px;
+  font-size: 13px;
+  background: #f8fcff;
+  color: #4d7185;
+}
+.natal .candy-main {
+  max-width: 1280px;
+  margin: auto;
+  padding: 0 42px 40px;
+}
+.natal section {
+  padding: 45px 0 10px;
+}
+.natal .candy-sectiontitle {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid #efd9d9;
+  padding-bottom: 14px;
+}
+.natal .candy-sectiontitle h2 {
+  font:
+    normal 38px/1.1 Georgia,
+    serif;
+  margin: 6px 0;
+  color: #884256;
+}
+.natal .candy-sectiontitle p {
+  margin: 0;
+  font-size: 14px;
+  color: #826c62;
+}
+.natal .candy-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+.natal .candy-product {
+  border: 1px solid #eeded8;
+  background: #fff;
+  border-radius: 12px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.natal .candy-product img {
+  width: 100%;
+  height: 220px;
+  object-fit: cover;
+  display: block;
+}
+.natal .candy-info {
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.natal .candy-info h3 {
+  font:
+    normal 23px/1.15 Georgia,
+    serif;
+  color: #75473e;
+  margin: 0 0 8px;
+}
+.natal .candy-info p {
+  font-size: 13px;
+  margin: 0 0 15px;
+  color: #735f57;
+  flex: 1;
+}
+.natal .candy-prices {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+  border-top: 1px solid #f0e6e2;
+  padding-top: 12px;
+}
+.natal .candy-prices small {
+  display: block;
+  color: #806a62;
+  font-size: 11px;
+}
+.natal .candy-prices strong {
+  font-size: 18px;
+  color: #9b455a;
+  white-space: nowrap;
+}
+.natal .candy-mini {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  background: #eaf4f9;
+  border-radius: 12px;
+  overflow: hidden;
+  margin-top: 20px;
+  border: 1px solid #d8e8ee;
+}
+.natal .candy-mini img {
+  width: 100%;
+  height: 340px;
+  object-fit: cover;
+  object-position: center 52%;
+}
+.natal .candy-mini div {
+  padding: 30px;
+}
+.natal .candy-mini h3 {
+  font:
+    normal 34px Georgia,
+    serif;
+  color: #527d91;
+  margin: 8px 0;
+}
+.natal .candy-mini strong {
+  color: #9b455a;
+  font-size: 29px;
+}
+.natal .candy-desserts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.natal .candy-desserts .candy-product img {
+  height: auto;
+  aspect-ratio: 3/2;
+}
+.natal .candy-order {
+  margin-top: 35px;
+  background: #f8e6e8;
+  padding: 32px;
+  border-radius: 12px;
+  text-align: center;
+}
+.natal .candy-order h2 {
+  font:
+    normal 34px Georgia,
+    serif;
+  color: #884256;
+  margin: 0 0 10px;
+}
+.natal .candy-order p {
+  font-size: 14px;
+  margin: 8px auto;
+  max-width: 750px;
+}
+.natal footer {
+  text-align: center;
+  padding: 25px;
+  background: #e9f4fa;
+  font-size: 12px;
+}
+.natal .candy-notice {
+  font-size: 11px;
+  color: #88746d;
+  text-align: center;
+  padding: 8px;
+  background: #fffdfb;
+}
+@media (max-width: 850px) {
+  .natal header {
+    flex-wrap: wrap;
+  }
+  .natal .candy-hero {
+    grid-template-columns: 1fr;
+  }
+  .natal .candy-herotext {
+    padding: 35px 7%;
+  }
+  .natal .candy-hero h1 {
+    font-size: 53px;
+  }
+  .natal .candy-heroimg {
+    max-height: 380px;
+  }
+  .natal .candy-main {
+    padding: 0 18px 30px;
+  }
+  .natal .candy-grid,
+  .natal .candy-desserts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .natal .candy-product img {
+    height: 190px;
+  }
+  .natal .candy-sectiontitle {
+    align-items: start;
+    flex-direction: column;
+  }
+  .natal .candy-mini {
+    grid-template-columns: 1fr;
+  }
+  .natal .candy-mini img {
+    height: 300px;
+  }
+}
+@media (max-width: 420px) {
+  .natal nav {
+    gap: 12px;
+    font-size: 11px;
+  }
+  .natal .candy-info {
+    padding: 12px;
+  }
+  .natal .candy-info h3 {
+    font-size: 20px;
+  }
+  .natal .candy-product img {
+    height: 165px;
+  }
+  .natal .candy-prices strong {
+    font-size: 16px;
+  }
+  .natal .candy-grid {
+    gap: 10px;
+  }
+  .natal .candy-hero h1 {
+    font-size: 48px;
+  }
 }
 
-.natal .buy {display:grid;gap:.55rem;padding:10px 0 0;margin-top:auto}
-.natal .buy label {display:grid;gap:3px;font:13px Arial;color:#56372e}
-.natal .buy select,.natal .buy input {width:100%;min-width:0;padding:7px;border:1px solid #cfb9b7;border-radius:4px;background:white;color:#56372e}
-.natal .cta {cursor:pointer;border:0}
-.natal .buy button {margin-top:2px}
-.boutique-nav a.natal-link {color:#883c55;background:#f9e7e8;border-radius:1rem;padding-inline:.8rem}
-.natal nav {flex-wrap:wrap}
+.natal .candy-buy {
+  display: grid;
+  gap: 0.55rem;
+  padding: 10px 0 0;
+  margin-top: auto;
+}
+.natal .candy-buy label {
+  display: grid;
+  gap: 3px;
+  font: 13px Arial;
+  color: #56372e;
+}
+.natal .candy-buy select,
+.natal .candy-buy input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid #cfb9b7;
+  border-radius: 4px;
+  background: white;
+  color: #56372e;
+}
+.natal .candy-cta {
+  cursor: pointer;
+  border: 0;
+}
+.natal .candy-buy button {
+  margin-top: 2px;
+}
+.natal nav {
+  flex-wrap: wrap;
+}
