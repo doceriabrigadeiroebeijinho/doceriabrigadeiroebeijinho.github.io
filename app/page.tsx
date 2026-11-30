@@ -3,7 +3,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Collection, NatalShowcase } from "./natal/Collection";
+import { Collection } from "./natal/Collection";
 import { ordersClosed } from "./natal/deadline";
 import StorefrontIcon from "./components/StorefrontIcon";
 import { cakeTiers, cakeSizeCatalog, cakeMassPrice, classicFillings, specialFillings, gourmetFillings, sweetGroups, gifts } from "./catalogo/dados";
@@ -324,32 +324,13 @@ const sweetsCatalogGallery = [
 ] as const;
 
 // Fotografias reais para a vitrine visual. Não representam um tamanho ou preço específico.
-const homePhotoGalleries = {
-  cakes: [
-    "/assets/decoracoes/bolo-01.webp",
-    "/assets/decoracoes/bolo-02.webp",
-    "/assets/decoracoes/bolo-07.webp",
-    "/assets/decoracoes/bolo-10.webp",
-    "/assets/decoracoes/bolo-14.webp",
-    "/assets/decoracoes/bolo-18.webp",
-  ],
-  sweets: [
-    "/assets/doces-reais/vitrine-01.jpg",
-    "/assets/doces-reais/vitrine-02.jpg",
-    "/assets/doces-reais/vitrine-03.jpg",
-    "/assets/doces-reais/vitrine-04.jpg",
-    "/assets/doces-reais/vitrine-05.jpg",
-    "/assets/doces-reais/vitrine-06.jpg",
-  ],
-  gifts: [
-    "/assets/bento-personalized.webp",
-    "/assets/gift-combo-bento.webp",
-    "/assets/gift-doce-encanto.webp",
-    "/assets/gift-bombom-gourmet.webp",
-    "/assets/gift-bombons.webp",
-    "/assets/cupcake-vaidehold.webp",
-  ],
-} as const;
+const homeCategories = [
+  { id: "colecao-natal", title: "Coleção de Natal", description: "Um Natal mais doce.", photo: "natal/colecao-de-chocotones-candy-colors.webp", alt: "Chocotones da coleção Candy Colors", href: "/natal", action: "Conheça a coleção" },
+  { id: "cardapio", title: "Bolos", description: "Escolha o tamanho, a massa e o recheio do seu bolo.", photo: "decoracoes/bolo-07.webp", alt: "Bolo decorado com morangos", href: "/bolos", action: "Ver tamanhos e preços" },
+  { id: "doces-destaque", title: "Doces e Bombons", description: "Monte a sua seleção, dos brigadeiros clássicos aos bombons.", photo: "doces-reais/vitrine-02.jpg", alt: "Seleção de doces da doceria", href: "/docinhos", action: "Ver sabores e preços" },
+  { id: "presentes-destaque", title: "Presentes e kits", description: "Bentôs, cupcakes e caixas de doces para presentear.", photo: "gift-doce-encanto.webp", alt: "Caixa Doce Encanto", href: "/presentes", action: "Ver opções e valores" },
+];
+
 
 export default function Home({ category, selectedProduct }: { category?: "bolos" | "docinhos" | "presentes" | "combos" | "natal"; selectedProduct?:string } = {}) {
   const focusedCake = category === "bolos" && selectedProduct ? cakeSizeCatalog.find(b=>b.id===selectedProduct) : undefined;
@@ -1429,53 +1410,22 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       </header>
 
 
-      {!showroom && <NatalShowcase />}
+      {!showroom && <div className="category-bands">
+        {homeCategories.map(({ id, title, description, photo, alt, href, action }, index) => (
+          <section key={id} id={id} className="category-band">
+            <div className="band-copy">
+              {index === 0 ? <h1>{title}</h1> : <h2>{title}</h2>}
+              <p>{description}</p>
+              <a className="home-category-cta" href={href}>{action} <span aria-hidden="true">→</span></a>
+            </div>
+            <img src={`/assets/${photo}`} alt={alt} loading={index === 0 ? "eager" : "lazy"} />
+          </section>
+        ))}
+      </div>}
       {category === "natal" && <Collection
         add={item => addItem({...item, id: "natal-" + item.name, name: "Natal · " + item.name, type: "gift", step: 1})}
         openCart={() => {setCheckoutStep(0);setOrderOpen(true);}}
       />}
-      {!showroom && <section className="home-bolo-showcase boutique-showcase home-photo-section" id="cardapio">
-        <div className="home-bolo-heading home-photo-heading">
-          <h1>Bolos</h1>
-          <a className="home-category-cta" href="/bolos">Ver tamanhos e preços <span aria-hidden="true">→</span></a>
-        </div>
-        <div className="home-photo-gallery" aria-label="Inspirações de bolos da doceria">
-          {homePhotoGalleries.cakes.map((photo, index) =>
-            <a key={photo} href="/decoracoes" aria-label={`Ver decorações de bolos — foto ${index + 1}`}>
-              <img src={photo} alt={`Decoração de bolo da doceria, exemplo ${index + 1}`} loading="lazy"/>
-            </a>
-          )}
-        </div>
-      </section>}
-
-      {!showroom && <section className="home-category-section home-sweets-preview home-photo-section" id="doces-destaque">
-        <div className="home-category-heading home-photo-heading">
-          <h2>Doces e Bombons</h2>
-          <a className="home-category-cta" href="/docinhos">Ver sabores e preços <span aria-hidden="true">→</span></a>
-        </div>
-        <div className="home-photo-gallery" aria-label="Fotografias de doces da doceria">
-          {homePhotoGalleries.sweets.map((photo, index) =>
-            <a key={photo} href="/docinhos" aria-label="Ver o catálogo de doces e bombons">
-              <img src={photo} alt={`Fotografia de um docinho artesanal, exemplo ${index + 1}`} loading="lazy"/>
-            </a>
-          )}
-        </div>
-      </section>}
-
-      {!showroom && <section className="home-category-section home-gifts-preview home-photo-section" id="presentes-destaque">
-        <div className="home-category-heading home-photo-heading">
-          <h2>Presentes e kits</h2>
-          <a className="home-category-cta" href="/presentes">Ver todas as opções <span aria-hidden="true">→</span></a>
-        </div>
-        <div className="home-photo-gallery" aria-label="Fotografias de presentes e kits da doceria">
-          {homePhotoGalleries.gifts.map((photo, index) =>
-            <a key={photo} href="/presentes" aria-label="Ver o catálogo de presentes e kits">
-              <img src={photo} alt={`Fotografia de um presente ou kit da doceria, exemplo ${index + 1}`} loading="lazy"/>
-            </a>
-          )}
-        </div>
-      </section>}
-
       {!showroom && <section className="boutique-how" id="como-pedir">
         <h2>Como pedir</h2>
         <p>Escolha seu produto, personalize e envie sua solicitação. Confirmamos a disponibilidade pelo WhatsApp.</p>

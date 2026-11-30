@@ -73,35 +73,6 @@ function Buy({
   );
 }
 
-const collectionPhotos = [
-  ["dois-amores", "Chocotone Dois Amores"],
-  ["ninho-com-nutella", "Chocotone Ninho com Nutella"],
-  ["ferrero-rocher", "Chocotone Ferrero Rocher"],
-  ["card-doce-natal", "Card Doce Natal"],
-  ["caixa-mimo", "Caixa Mimo"],
-  ["caixa-arvore-de-natal", "Caixa Árvore de Natal"],
-];
-
-export function NatalShowcase() {
-  return (
-    <section className="home-category-section home-photo-section home-natal-preview" aria-labelledby="colecao-natal">
-      <div className="home-category-heading home-photo-heading">
-        <h2 id="colecao-natal">Coleção de Natal</h2>
-        <a className="home-category-cta" href="/natal">
-          Ver opções e valores <span aria-hidden="true">→</span>
-        </a>
-      </div>
-      <div className="home-photo-gallery">
-        {collectionPhotos.map(([file, label]) => (
-          <a key={file} href="/natal" aria-label={`Ver ${label} na coleção de Natal`}>
-            <img src={`/assets/natal/${file}.webp`} alt={label} />
-          </a>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 export function Collection({
   add,
   openCart,
