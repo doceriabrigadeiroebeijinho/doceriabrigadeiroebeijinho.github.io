@@ -3,7 +3,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Collection, NatalBanner } from "./natal/Collection";
+import { Collection, NatalShowcase } from "./natal/Collection";
 import { ordersClosed } from "./natal/deadline";
 import StorefrontIcon from "./components/StorefrontIcon";
 import { cakeTiers, cakeSizeCatalog, cakeMassPrice, classicFillings, specialFillings, gourmetFillings, sweetGroups, gifts } from "./catalogo/dados";
@@ -1429,7 +1429,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       </header>
 
 
-      {!showroom && <NatalBanner />}
+      {!showroom && <NatalShowcase />}
       {category === "natal" && <Collection
         add={item => addItem({...item, id: "natal-" + item.name, name: "Natal · " + item.name, type: "gift", step: 1})}
         openCart={() => {setCheckoutStep(0);setOrderOpen(true);}}

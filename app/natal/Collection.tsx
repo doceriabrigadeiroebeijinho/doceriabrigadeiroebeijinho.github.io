@@ -70,32 +70,32 @@ function Buy({
   );
 }
 
-export function NatalBanner() {
+const collectionPhotos = [
+  ["dois-amores", "Chocotone Dois Amores"],
+  ["mini-chocotones-nos-quatro-sabores", "Mini chocotones"],
+  ["sensacao-de-morango", "Sensação de Morango"],
+  ["bombom-de-uva", "Bombom de Uva"],
+  ["caixa-encanto", "Caixa Encanto"],
+  ["caixa-arvore-de-natal", "Caixa Árvore de Natal"],
+];
+
+export function NatalShowcase() {
   return (
-    <div className="natal">
-      <div className="candy-hero">
-        <div className="candy-herotext">
-          <div className="candy-eyebrow">Coleção especial · Natal 2026</div>
-          <h1>
-            Um Natal
-            <br />
-            <em>mais doce.</em>
-          </h1>
-          <p>
-            Sabores que encantam, presentes que surpreendem e momentos para
-            compartilhar.
-          </p>
-          <a className="candy-cta" href="/natal">
-            Conheça a coleção
-          </a>
-        </div>
-        <img
-          alt="Coleção de chocotones Candy Colors"
-          className="candy-heroimg"
-          src="/assets/natal/colecao-de-chocotones-candy-colors.webp"
-        />
+    <section className="home-category-section home-photo-section" aria-labelledby="colecao-natal">
+      <div className="home-category-heading home-photo-heading">
+        <h2 id="colecao-natal">Coleção de Natal</h2>
+        <a className="home-category-cta" href="/natal">
+          Ver opções e valores <span aria-hidden="true">→</span>
+        </a>
       </div>
-    </div>
+      <div className="home-photo-gallery">
+        {collectionPhotos.map(([file, label]) => (
+          <a key={file} href="/natal" aria-label={`Ver ${label} na coleção de Natal`}>
+            <img src={`/assets/natal/${file}.webp`} alt={label} />
+          </a>
+        ))}
+      </div>
+    </section>
   );
 }
 
