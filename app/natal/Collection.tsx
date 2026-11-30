@@ -524,7 +524,6 @@ export function Collection({
                     <strong>R$ 99,90</strong>
                   </div>
                 </div>
-                <small className="candy-notice">Foto ilustrativa.</small>
                 <Buy
                   name="Caixa Mix Premium"
                   options={[{ label: "Unidade", price: 99.9 }]}
