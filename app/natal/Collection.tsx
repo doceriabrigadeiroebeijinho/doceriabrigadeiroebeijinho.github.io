@@ -24,6 +24,8 @@ function Buy({
   const [quantity, setQuantity] = useState("1");
   const selected = options[index];
   return (
+    <details className="candy-choice">
+      <summary aria-label={`Escolher ${name}`}><strong className="catalog-summary-action">Escolher <span aria-hidden="true">⌄</span></strong></summary>
     <form
       className="candy-buy"
       onSubmit={(event) => {
@@ -67,6 +69,7 @@ function Buy({
         {ordersClosed() ? "Encomendas encerradas" : "Adicionar ao pedido"}
       </button>
     </form>
+    </details>
   );
 }
 

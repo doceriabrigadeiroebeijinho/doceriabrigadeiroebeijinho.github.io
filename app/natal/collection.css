@@ -6,14 +6,14 @@
 }
 .natal {
   margin: 0;
-  background: #fffaf7;
-  color: #56372e;
-  font-family: Arial, sans-serif;
+  background: var(--cream);
+  color: var(--cocoa);
+  font-family: var(--font-manrope), sans-serif;
   line-height: 1.5;
 }
 .natal header {
-  background: #fffdfb;
-  border-bottom: 1px solid #efded9;
+  background: var(--cream);
+  border-bottom: 1px solid var(--line);
   padding: 19px 5%;
   display: flex;
   align-items: center;
@@ -21,14 +21,14 @@
   gap: 15px;
 }
 .natal .candy-brand {
-  font-family: Georgia, serif;
+  font-family: var(--font-manrope), sans-serif;
   font-size: 23px;
   font-weight: normal;
   line-height: 1.05;
-  color: #74463c;
+  color: var(--cocoa);
 }
 .natal .candy-brand small {
-  font: 10px Arial;
+  font: 10px var(--font-manrope), sans-serif;
   letter-spacing: 3px;
   display: block;
   margin-top: 6px;
@@ -47,7 +47,7 @@
   text-decoration: underline;
 }
 .natal .candy-hero {
-  background: #f9e7e8;
+  background: var(--blush);
   display: grid;
   grid-template-columns: 1fr 1fr;
   min-height: 470px;
@@ -61,18 +61,16 @@
   font-size: 11px;
   letter-spacing: 3px;
   font-weight: bold;
-  color: #a34d5c;
+  color: var(--cocoa);
   text-transform: uppercase;
 }
 .natal .candy-hero h1 {
-  font:
-    normal 72px/0.98 Georgia,
-    serif;
+  font: 700 72px/0.98 var(--font-manrope), sans-serif;
   margin: 20px 0;
-  color: #9b455a;
+  color: var(--cocoa);
 }
 .natal .candy-hero h1 em {
-  color: #527d91;
+  color: var(--cocoa);
   font-weight: normal;
 }
 .natal .candy-hero p {
@@ -82,9 +80,9 @@
 .natal .candy-cta {
   display: inline-block;
   margin-top: 16px;
-  background: #8d4257;
+  background: var(--rose-dark);
   color: white;
-  border-radius: 5px;
+  border-radius: 12px;
   padding: 13px 24px;
   font-weight: bold;
   font-size: 13px;
@@ -101,17 +99,17 @@
   justify-content: center;
   gap: 16px;
   padding: 23px 15px;
-  background: #e9f4fa;
-  border-bottom: 1px solid #d5e7ef;
+  background: var(--cream);
+  border-bottom: 1px solid var(--line);
   flex-wrap: wrap;
 }
 .natal .candy-navcat a {
   padding: 8px 18px;
-  border: 1px solid #b3cbd7;
+  border: 1px solid var(--line);
   border-radius: 25px;
   font-size: 13px;
-  background: #f8fcff;
-  color: #4d7185;
+  background: var(--cream);
+  color: var(--cocoa);
 }
 .natal .candy-main {
   max-width: 1280px;
@@ -127,30 +125,28 @@
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 22px;
-  border-bottom: 1px solid #efd9d9;
+  border-bottom: 1px solid var(--line);
   padding-bottom: 14px;
 }
 .natal .candy-sectiontitle h2 {
-  font:
-    normal 38px/1.1 Georgia,
-    serif;
+  font: 700 38px/1.1 var(--font-manrope), sans-serif;
   margin: 6px 0;
-  color: #884256;
+  color: var(--cocoa);
 }
 .natal .candy-sectiontitle p {
   margin: 0;
   font-size: 14px;
-  color: #826c62;
+  color: var(--cocoa);
 }
 .natal .candy-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 18px;
 }
 .natal .candy-product {
-  border: 1px solid #eeded8;
+  border: 1px solid var(--line);
   background: #fff;
-  border-radius: 12px;
+  border-radius: 20px;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -168,44 +164,42 @@
   flex: 1;
 }
 .natal .candy-info h3 {
-  font:
-    normal 23px/1.15 Georgia,
-    serif;
-  color: #75473e;
+  font: 700 23px/1.15 var(--font-manrope), sans-serif;
+  color: var(--cocoa);
   margin: 0 0 8px;
 }
 .natal .candy-info p {
   font-size: 13px;
   margin: 0 0 15px;
-  color: #735f57;
+  color: var(--cocoa);
   flex: 1;
 }
 .natal .candy-prices {
   display: flex;
   gap: 14px;
   flex-wrap: wrap;
-  border-top: 1px solid #f0e6e2;
+  border-top: 1px solid var(--line);
   padding-top: 12px;
 }
 .natal .candy-prices small {
   display: block;
-  color: #806a62;
+  color: var(--cocoa);
   font-size: 11px;
 }
 .natal .candy-prices strong {
   font-size: 18px;
-  color: #9b455a;
+  color: var(--cocoa);
   white-space: nowrap;
 }
 .natal .candy-mini {
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-items: center;
-  background: #eaf4f9;
-  border-radius: 12px;
+  background: var(--blush);
+  border-radius: 20px;
   overflow: hidden;
   margin-top: 20px;
-  border: 1px solid #d8e8ee;
+  border: 1px solid var(--line);
 }
 .natal .candy-mini img {
   width: 100%;
@@ -217,18 +211,16 @@
   padding: 30px;
 }
 .natal .candy-mini h3 {
-  font:
-    normal 34px Georgia,
-    serif;
-  color: #527d91;
+  font: 700 34px var(--font-manrope), sans-serif;
+  color: var(--cocoa);
   margin: 8px 0;
 }
 .natal .candy-mini strong {
-  color: #9b455a;
+  color: var(--cocoa);
   font-size: 29px;
 }
 .natal .candy-desserts {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .natal .candy-desserts .candy-product img {
   height: auto;
@@ -236,16 +228,14 @@
 }
 .natal .candy-order {
   margin-top: 35px;
-  background: #f8e6e8;
+  background: var(--blush);
   padding: 32px;
   border-radius: 12px;
   text-align: center;
 }
 .natal .candy-order h2 {
-  font:
-    normal 34px Georgia,
-    serif;
-  color: #884256;
+  font: 700 34px var(--font-manrope), sans-serif;
+  color: var(--cocoa);
   margin: 0 0 10px;
 }
 .natal .candy-order p {
@@ -256,15 +246,15 @@
 .natal footer {
   text-align: center;
   padding: 25px;
-  background: #e9f4fa;
+  background: var(--cream);
   font-size: 12px;
 }
 .natal .candy-notice {
   font-size: 11px;
-  color: #88746d;
+  color: var(--cocoa);
   text-align: center;
   padding: 8px;
-  background: #fffdfb;
+  background: var(--cream);
 }
 @media (max-width: 850px) {
   .natal header {
@@ -337,18 +327,18 @@
 .natal .candy-buy label {
   display: grid;
   gap: 3px;
-  font: 13px Arial;
-  color: #56372e;
+  font: 13px var(--font-manrope), sans-serif;
+  color: var(--cocoa);
 }
 .natal .candy-buy select,
 .natal .candy-buy input {
   width: 100%;
   min-width: 0;
-  padding: 7px;
-  border: 1px solid #cfb9b7;
-  border-radius: 4px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
   background: white;
-  color: #56372e;
+  color: var(--cocoa);
 }
 .natal .candy-cta {
   cursor: pointer;
@@ -359,4 +349,15 @@
 }
 .natal nav {
   flex-wrap: wrap;
+}
+
+.natal .candy-choice { margin-top: auto; padding-top: 16px; }
+.natal .candy-choice summary { cursor: pointer; list-style: none; text-align: right; }
+.natal .candy-choice summary::-webkit-details-marker { display: none; }
+.natal .candy-choice[open] summary span { display: inline-block; transform: rotate(180deg); }
+.natal .candy-buy label, .natal .candy-buy select, .natal .candy-buy input { font-weight: 700; }
+.natal .candy-info { padding: clamp(18px, 2vw, 28px); }
+.natal .candy-info p { font-size: 1rem; }
+@media (max-width: 640px) {
+  .natal .candy-grid, .natal .candy-desserts { grid-template-columns: minmax(0, 1fr); }
 }
