@@ -7764,14 +7764,17 @@ main.decor-page.boutique-site{
 .category-band .band-copy { padding: clamp(24px, 5vw, 76px); }
 .category-band :is(h1,h2) { font-size: clamp(2rem, 3.6vw, 3.5rem); line-height: 1.06; color: var(--cocoa); }
 .category-band .band-copy p { margin: 14px 0 24px; max-width: 34ch; }
-.category-band > img { width: 100%; height: 280px; object-fit: contain; }
-.category-band:first-child > img { height: 370px; }
+.band-photos { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: center; gap: 8px; }
+.band-photos img { width: 100%; height: 280px; object-fit: contain; }
+.category-band:first-child .band-photos img { height: 370px; }
 @media (min-width: 701px) {
-  .category-band:nth-child(even) > img { grid-column: 1; grid-row: 1; }
+  .category-band:nth-child(even) > .band-photos { grid-column: 1; grid-row: 1; }
   .category-band:nth-child(even) .band-copy { grid-column: 2; }
 }
 @media (max-width: 700px) {
   .category-band { grid-template-columns: 1fr; }
-  .category-band > img { grid-row: 1; height: 200px; }
-  .category-band:first-child > img { height: 260px; }
+  .category-band > .band-photos { grid-row: 1; }
+  .band-photos img { height: auto; }
+  .category-band:first-child img { object-fit: contain; }
+  .category-band:first-child .band-photos img { height: 260px; }
 }
