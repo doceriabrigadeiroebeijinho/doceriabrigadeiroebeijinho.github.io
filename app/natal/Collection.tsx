@@ -75,10 +75,8 @@ function Buy({
 
 export function Collection({
   add,
-  openCart,
 }: {
   add: Add;
-  openCart: () => void;
 }) {
   return (
     <div className="natal">
@@ -533,20 +531,6 @@ export function Collection({
             </article>
           </div>
         </section>
-        <div className="candy-order" id="encomendas">
-          <h2>Garanta um Natal mais doce</h2>
-          <p>
-            Encomendas até 22/12/2026 · Reserva mediante pagamento antecipado de
-            60%.
-          </p>
-          <p>
-            Pix ou cartão de crédito via link. Retirada e entrega mediante
-            agendamento. Taxa de entrega calculada pelo CEP.
-          </p>
-          <button className="candy-cta" onClick={openCart}>
-            Revisar meu pedido
-          </button>
-        </div>
       </div>
       <footer>
         Brigadeiro &amp; Beijinho · (31) 97341-6110 ·

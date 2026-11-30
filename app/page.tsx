@@ -1429,7 +1429,6 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       </div>}
       {category === "natal" && <Collection
         add={item => addItem({...item, id: "natal-" + item.name, name: "Natal · " + item.name, type: "gift", step: 1})}
-        openCart={() => {setCheckoutStep(0);setOrderOpen(true);}}
       />}
       {!showroom && <section className="boutique-how" id="como-pedir">
         <h2>Como pedir</h2>
