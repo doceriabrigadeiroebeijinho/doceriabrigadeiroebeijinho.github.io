@@ -1415,6 +1415,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
           </div>
         </div>
         <nav className="boutique-nav" aria-label="Navegação principal">
+          <a href="/natal-candy-colors.html">Natal Candy Colors</a>
           <a href="/#como-pedir">Como pedir</a>
           <a href="/#cardapio">Cardápio</a>
           <a href="/bolos">Bolos</a>
