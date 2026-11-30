@@ -75,10 +75,10 @@ function Buy({
 
 const collectionPhotos = [
   ["dois-amores", "Chocotone Dois Amores"],
-  ["mini-chocotones-nos-quatro-sabores", "Mini chocotones"],
-  ["sensacao-de-morango", "Sensação de Morango"],
-  ["bombom-de-uva", "Bombom de Uva"],
-  ["caixa-encanto", "Caixa Encanto"],
+  ["ninho-com-nutella", "Chocotone Ninho com Nutella"],
+  ["ferrero-rocher", "Chocotone Ferrero Rocher"],
+  ["card-doce-natal", "Card Doce Natal"],
+  ["caixa-mimo", "Caixa Mimo"],
   ["caixa-arvore-de-natal", "Caixa Árvore de Natal"],
 ];
 

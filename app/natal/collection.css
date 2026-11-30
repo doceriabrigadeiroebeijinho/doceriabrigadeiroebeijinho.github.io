@@ -87,13 +87,6 @@
   font-weight: bold;
   font-size: 13px;
 }
-.natal .candy-heroimg {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  max-height: 520px;
-  object-position: center;
-}
 .natal .candy-navcat {
   display: flex;
   justify-content: center;
@@ -151,12 +144,6 @@
   display: flex;
   flex-direction: column;
 }
-.natal .candy-product img {
-  width: 100%;
-  height: 220px;
-  object-fit: contain;
-  display: block;
-}
 .natal .candy-info {
   padding: 15px;
   display: flex;
@@ -201,12 +188,6 @@
   margin-top: 20px;
   border: 1px solid var(--line);
 }
-.natal .candy-mini img {
-  width: 100%;
-  height: 340px;
-  object-fit: contain;
-  object-position: center;
-}
 .natal .candy-mini div {
   padding: 30px;
 }
@@ -221,10 +202,6 @@
 }
 .natal .candy-desserts {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.natal .candy-desserts .candy-product img {
-  height: auto;
-  aspect-ratio: 3/2;
 }
 .natal .candy-order {
   margin-top: 35px;
@@ -269,9 +246,6 @@
   .natal .candy-hero h1 {
     font-size: 53px;
   }
-  .natal .candy-heroimg {
-    max-height: 380px;
-  }
   .natal .candy-main {
     padding: 0 18px 30px;
   }
@@ -279,18 +253,12 @@
   .natal .candy-desserts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .natal .candy-product img {
-    height: 190px;
-  }
   .natal .candy-sectiontitle {
     align-items: start;
     flex-direction: column;
   }
   .natal .candy-mini {
     grid-template-columns: 1fr;
-  }
-  .natal .candy-mini img {
-    height: 300px;
   }
 }
 @media (max-width: 420px) {
@@ -303,9 +271,6 @@
   }
   .natal .candy-info h3 {
     font-size: 20px;
-  }
-  .natal .candy-product img {
-    height: 165px;
   }
   .natal .candy-prices strong {
     font-size: 16px;
@@ -360,4 +325,27 @@
 .natal .candy-info p { font-size: 1rem; }
 @media (max-width: 640px) {
   .natal .candy-grid, .natal .candy-desserts { grid-template-columns: minmax(0, 1fr); }
+}
+
+.natal .candy-heroimg,
+.natal .candy-mini > img,
+.natal .candy-product > img {
+  display: block;
+  width: 100%;
+  height: auto;
+  align-self: center;
+}
+
+.natal .candy-product {
+  display: grid;
+  grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+  align-items: center;
+}
+
+@media (min-width: 641px) and (max-width: 950px) {
+  .natal .candy-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 640px) {
+  .natal .candy-product { grid-template-columns: 1fr; }
 }

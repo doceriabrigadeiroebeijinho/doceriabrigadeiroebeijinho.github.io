@@ -7740,3 +7740,7 @@ main.decor-page.boutique-site{
 .home-page.boutique-site .home-natal-preview .home-photo-gallery img {
   object-fit: contain;
 }
+
+.home-page.boutique-site .home-natal-preview .home-photo-gallery > a {
+  aspect-ratio: 637 / 850;
+}
