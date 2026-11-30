@@ -111,17 +111,6 @@ export function Collection({
 }) {
   return (
     <div className="natal">
-      <header>
-        <div className="candy-brand">
-          Brigadeiro &amp; Beijinho<small>Doceria artesanal</small>
-        </div>
-        <nav aria-label="Categorias de Natal">
-          <a href="#chocotones">Chocotones</a>
-          <a href="#sobremesas">Sobremesas</a>
-          <a href="#mimos">Mimos</a>
-          <a href="#encomendas">Como encomendar</a>
-        </nav>
-      </header>
       <div className="candy-hero">
         <div className="candy-herotext">
           <div className="candy-eyebrow">Coleção especial · Natal 2026</div>
