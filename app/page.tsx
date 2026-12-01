@@ -26,6 +26,7 @@ const GOOGLE_REVIEWS_URL = `https://www.google.com/maps/search/?api=1&query=${en
 )}`;
 const GOOGLE_REVIEW_FORM_URL = "https://g.page/r/CXtaVH-2ywyGEAE/review";
 const COUPONS = {
+  FRETEGRATIS: 0,
   DOCE5: 5,
   DOCE10: 10,
   PIMENTA5: 5,
@@ -436,11 +437,11 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
     "idle" | "loading" | "success" | "error"
   >("idle");
   const [couponInput, setCouponInput] = useState("");
-  const [appliedCoupon, setAppliedCoupon] = useState<CouponCode | "">("");
+  const [selectedCoupon, setAppliedCoupon] = useState<CouponCode | "">("");
   const [shippingStatus, setShippingStatus] = useState<
     "idle" | "loading" | "success" | "error"
   >("idle");
-  const [deliveryFee, setDeliveryFee] = useState(0);
+  const [quotedFee, setDeliveryFee] = useState(0);
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [orderSuccessOpen, setOrderSuccessOpen] = useState(false);
   const [lastSubmittedOrder, setLastSubmittedOrder] = useState<any>(null);
@@ -523,6 +524,13 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
     () => cart.reduce((sum, item) => sum + item.qty * item.unitPrice, 0),
     [cart],
   );
+  const addressKey = JSON.stringify([delivery.cep, delivery.street, delivery.number, delivery.neighborhood, delivery.city, delivery.state, delivery.latitude, delivery.longitude]);
+  const [quote, setQuote] = useState({ addressKey: "", freeShippingEligible: false });
+  const validQuote = delivery.service === "Entrega" && shippingStatus === "success" && quote.addressKey === addressKey;
+  const eligible = validQuote && quote.freeShippingEligible;
+  const appliedCoupon = selectedCoupon === "FRETEGRATIS" && !eligible ? "" : selectedCoupon;
+  const freeShipping = appliedCoupon === "FRETEGRATIS";
+  const deliveryFee = validQuote && !freeShipping ? quotedFee : 0;
   const deliveryPreviewTotal =
     subtotal + (shippingStatus === "success" ? deliveryFee : 0);
   const regularSubtotal = subtotal;
@@ -662,9 +670,14 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       return;
     }
     const code = normalized as CouponCode;
+    if (code === "FRETEGRATIS" && !eligible) {
+      setAppliedCoupon("");
+      setToast(validQuote ? "Frete grátis disponível para entregas de até 12 km." : "Selecione entrega e calcule o frete para usar este cupom.");
+      return;
+    }
     setCouponInput(code);
     setAppliedCoupon(code);
-    setToast(`Cupom ${code} aplicado: ${COUPONS[code]}% de desconto`);
+    setToast(code === "FRETEGRATIS" ? "Frete grátis aplicado" : `Cupom ${code} aplicado: ${COUPONS[code]}% de desconto`);
   };
 
   const removeCoupon = () => {
@@ -835,7 +848,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       });
       const result = (await response.json()) as {
         fee?: number;
-        oneWayKm?: number;
+        freeShippingEligible?: boolean;
         roundTripKm?: number;
         locatedAddress?: string;
         error?: string;
@@ -845,6 +858,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
         throw new Error(result.error || "Não foi possível calcular a entrega");
       }
 
+      setQuote({ addressKey, freeShippingEligible: result.freeShippingEligible === true });
       setDeliveryFee(result.fee);
       setShippingStatus("success");
     } catch (error) {
@@ -858,6 +872,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
     }
   }, [
     formattedAddress,
+    addressKey,
     delivery.service,
     delivery.cep,
     delivery.street,
@@ -1262,7 +1277,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
     if (!customer.name.trim() || !customer.phone.trim()) { setCheckoutStep(2); setToast("Preencha nome e WhatsApp para continuar"); return; }
     if (!details.eventDate || !details.eventTime) { setCheckoutStep(1); setToast("Informe a data e o horário da encomenda"); return; }
     if (delivery.service === "Entrega" && (cleanCep(delivery.cep).length !== 8 || !delivery.number.trim() || !delivery.city.trim() || !delivery.state.trim())) { setCheckoutStep(2); setToast("Informe o CEP e o número para preencher o endereço da entrega"); return; }
-    if (delivery.service === "Entrega" && (shippingStatus !== "success" || deliveryFee <= 0)) { setCheckoutStep(2); setToast("Aguarde o cálculo da entrega antes de continuar"); return; }
+    if (delivery.service === "Entrega" && !validQuote) { setCheckoutStep(2); setToast("Aguarde o cálculo da entrega antes de continuar"); return; }
     if (!paymentMethod) { setCheckoutStep(3); setToast("Escolha Pix ou cartão para continuar"); return; }
     const selectedDateTime = new Date(`${details.eventDate}T${details.eventTime}:00`);
     const eventMinutes = selectedDateTime.getHours() * 60 + selectedDateTime.getMinutes();
@@ -2821,7 +2836,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                           Calculando a taxa de entrega…
                         </div>
                       )}
-                      {shippingStatus === "success" && (
+                      {validQuote && (
                         <div className="checkout-freight-result full-field" aria-live="polite">
                           <div className="freight-price freight-total">
                             <span>Taxa de entrega</span>
@@ -2878,7 +2893,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                       <div className="coupon-applied">
                         <span>
                           Cupom <strong>{appliedCoupon}</strong> aplicado:{" "}
-                          {couponPercent}% de desconto
+                          {freeShipping ? "frete grátis" : `${couponPercent}% de desconto`}
                         </span>
                         <button type="button" onClick={removeCoupon}>
                           Remover
@@ -2907,7 +2922,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                         <strong>-{formatMoney(pixDiscount)}</strong>
                       </div>
                     )}
-                    {deliveryFee > 0 && (
+                    {validQuote && (
                       <div><span>Taxa de entrega</span><strong>{formatMoney(deliveryFee)}</strong></div>
                     )}
                     <div className="total-line"><span>Valor total</span><strong>{formatMoney(total)}</strong></div>

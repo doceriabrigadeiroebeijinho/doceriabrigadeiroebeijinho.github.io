@@ -326,6 +326,7 @@ export async function POST(request: Request) {
     return Response.json(
       {
         fee: Number(fee.toFixed(2)),
+        freeShippingEligible: oneWayKm >= 0 && oneWayKm <= 12,
       },
       { headers: { "Cache-Control": "no-store" } },
     );
