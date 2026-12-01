@@ -7757,3 +7757,53 @@ main.decor-page.boutique-site{
 }
 
 .category-intro + .category-intro { margin-top: clamp(40px, 7vw, 84px); }
+
+/* Tamanhos de leitura e compra em telas pequenas. */
+@media (max-width: 700px) {
+  .site-header.boutique-header nav.boutique-nav,
+  .site-header.boutique-header nav.boutique-nav.nav-open {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    height: auto !important;
+  }
+  .site-header.boutique-header nav.boutique-nav a,
+  .site-header.boutique-header nav.boutique-nav.nav-open a {
+    width: auto;
+    min-height: 44px;
+    padding-inline: 8px !important;
+    font-size: 14px !important;
+  }
+  .boutique-site .boutique-how p,
+  .boutique-site .faq-section .section-heading p,
+  .boutique-site.storefront-page .gift-card .catalog-summary-name > span,
+  .boutique-site.storefront-page .sweet-card .catalog-summary-name h4,
+  .boutique-site.storefront-page .gift-card .catalog-summary-prices b,
+  .boutique-site.storefront-page .sweet-card .catalog-summary-prices b,
+  .boutique-site.storefront-page .cake-line-prices b,
+  .boutique-site.storefront-page .cake-line-buy,
+  .boutique-site.storefront-page .catalog-summary-action,
+  .boutique-site .natal .candy-buy button,
+  .boutique-site .natal .candy-cta,
+  .boutique-site .catalog-item-options :is(input, select, button),
+  .boutique-site .natal .candy-buy :is(input, select),
+  .boutique-site .cart-items :is(h4, strong),
+  .boutique-site .order-footer button,
+  .boutique-site .order-step :is(input, select, textarea) {
+    font-size: 16px !important;
+    line-height: 1.4;
+  }
+  .boutique-site.storefront-page .cake-line-name span,
+  .boutique-site.storefront-page .cake-line-prices span,
+  .boutique-site.storefront-page .sweet-card .catalog-summary-prices > span,
+  .boutique-site.storefront-page .gift-card .catalog-summary-prices > span,
+  .boutique-site .natal .candy-prices small,
+  .boutique-site .natal .candy-buy label,
+  .boutique-site .natal .candy-navcat a,
+  .boutique-site .cart-items :is(p, span),
+  .boutique-site .cart-items article > div:first-child button,
+  .boutique-site .order-footer span,
+  .boutique-site .step-title span {
+    font-size: 14px !important;
+    line-height: 1.45;
+  }
+}
