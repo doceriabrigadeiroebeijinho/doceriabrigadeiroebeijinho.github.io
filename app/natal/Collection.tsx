@@ -198,33 +198,33 @@ export function Collection({
               </div>
             </article>
           </div>
+        </section>
+        <section id="mini-chocotones">
           <div className="candy-mini">
-            <img
-              alt="Mini chocotones nos quatro sabores"
-              src="/assets/natal/mini-chocotones-nos-quatro-sabores.webp"
-            />
+            <img src="/assets/natal/mini-comparacao.webp" alt="Chocotone grande à esquerda e mini à direita, lado a lado" />
             <div>
-              <div className="candy-eyebrow">
-                Pequenos no tamanho, grandes no sabor
-              </div>
-              <h3>Mini chocotones</h3>
-              <p>
-                120 g · Disponíveis nos quatro sabores: Dois Amores, Ninho com
-                Nutella, Ferrero Rocher e Kinder.
-              </p>
-              <strong>R$ 25,90</strong>
-              <p>cada unidade</p>
-              <Buy
-                name="Mini chocotones"
-                options={[
-                  { label: "Dois Amores · 120 g", price: 25.9 },
-                  { label: "Ninho com Nutella · 120 g", price: 25.9 },
-                  { label: "Ferrero Rocher · 120 g", price: 25.9 },
-                  { label: "Kinder · 120 g", price: 25.9 },
-                ]}
-                add={add}
-              />
+              <h2>Mini chocotones</h2>
+              <p>O mini pesa 120 g. Veja na foto a diferença entre o grande e o mini.</p>
             </div>
+          </div>
+          <div className="candy-grid">
+            {[
+              ["Dois Amores", "dois-amores"],
+              ["Ninho com Nutella", "ninho"],
+              ["Ferrero Rocher", "ferrero"],
+              ["Kinder", "kinder"],
+            ].map(([flavor, slug]) => (
+              <article className="candy-product" key={slug}>
+                <img src={`/assets/natal/mini-${slug}.webp`} alt={`Mini chocotone ${flavor} de 120 g`} />
+                <div className="candy-info">
+                  <h3>{flavor}</h3>
+                  <div className="candy-prices">
+                    <div><small>Mini · 120 g</small><strong>R$ 25,90</strong></div>
+                  </div>
+                  <Buy name="Mini chocotones" options={[{ label: `${flavor} · 120 g`, price: 25.9 }]} add={add} />
+                </div>
+              </article>
+            ))}
           </div>
         </section>
         <section id="sobremesas">
