@@ -17,6 +17,7 @@ export default function FretePage() {
     oneWayKm: number;
     roundTripKm: number;
     locatedAddress?: string;
+    approximate?: boolean;
   } | null>(null);
 
   const calculate = async () => {
@@ -41,6 +42,7 @@ export default function FretePage() {
         oneWayKm?: number;
         roundTripKm?: number;
         locatedAddress?: string;
+        approximate?: boolean;
         error?: string;
       };
 
@@ -58,6 +60,7 @@ export default function FretePage() {
         oneWayKm: data.oneWayKm,
         roundTripKm: data.roundTripKm,
         locatedAddress: data.locatedAddress,
+        approximate: data.approximate,
       });
       setStatus("success");
     } catch (err) {
@@ -111,7 +114,7 @@ export default function FretePage() {
           </h1>
           <p style={{ lineHeight: 1.6, margin: 0, color: "#665a56" }}>
             Não precisa de CEP. Cole o endereço que a cliente enviou e calcule a
-            taxa considerando ida + volta a R$ 1,00 por km.
+            taxa considerando ida + volta a R$ 1,00 por km, com arredondamento para cima até o próximo valor par.
           </p>
         </div>
 
@@ -203,6 +206,11 @@ export default function FretePage() {
               <div>Ida: {result.oneWayKm.toFixed(2)} km</div>
               <div>Ida + volta: {result.roundTripKm.toFixed(2)} km</div>
             </div>
+            {result.approximate && (
+              <p style={{ color: "#8c3527", fontSize: 13, lineHeight: 1.5 }}>
+                Localização aproximada. Confira o número e a rota antes de confirmar o valor.
+              </p>
+            )}
             {result.locatedAddress && (
               <p
                 style={{
