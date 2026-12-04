@@ -2,9 +2,16 @@ const RATE_PER_KM = 1;
 const ROUNDING_STEP = 2;
 const MAX_RADIUS_KM = 50;
 const ORIGIN = { lat: -20.0109557, lon: -44.0094064 } as const;
-const TIMEOUT = 10000;
+const TIMEOUT = 5000;
 
 type C = { lat: number; lon: number };
+type Located = C & { locatedAddress: string; approximate: boolean };
+
+function validCoordinates(lat: unknown, lon: unknown): boolean {
+  if (lat == null || lon == null || String(lat).trim() === "" || String(lon).trim() === "") return false;
+  const a = Number(lat), b = Number(lon);
+  return Number.isFinite(a) && Number.isFinite(b) && a >= -34 && a <= 6 && b >= -74 && b <= -28;
+}
 
 type CepData = {
   cep: string;
@@ -26,14 +33,14 @@ const fetchWithTimeout = async (url: string) => {
     return await fetch(url, {
       signal: controller.signal,
       cache: "no-store",
-      headers: { Accept: "application/json" },
+      headers: { Accept: "application/json", "User-Agent": "DoceriaBrigadeiroEBeijinho/1.0 (https://doceriabrigadeiroebeijinho.com.br)" },
     });
   } finally {
     clearTimeout(timer);
   }
 };
 
-async function geocodeAddress(address: string): Promise<C | null> {
+async function geocodeAddress(address: string): Promise<Located | null> {
   const query = address.trim();
   if (!query) return null;
 
@@ -52,13 +59,15 @@ async function geocodeAddress(address: string): Promise<C | null> {
       const data = (await response.json()) as Array<{
         lat?: string;
         lon?: string;
+        display_name?: string;
+        address?: { house_number?: string };
       }>;
 
       const latitude = Number(data[0]?.lat);
       const longitude = Number(data[0]?.lon);
 
-      if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-        return { lat: latitude, lon: longitude };
+      if (validCoordinates(data[0]?.lat, data[0]?.lon)) {
+        return { lat: latitude, lon: longitude, locatedAddress: data[0]?.display_name || query, approximate: !data[0]?.address?.house_number };
       }
     }
   } catch {
@@ -70,6 +79,9 @@ async function geocodeAddress(address: string): Promise<C | null> {
     const url = new URL("https://photon.komoot.io/api/");
     url.searchParams.set("q", query);
     url.searchParams.set("limit", "1");
+    url.searchParams.set("bbox", "-74,-34,-28,6");
+    url.searchParams.set("lat", String(ORIGIN.lat));
+    url.searchParams.set("lon", String(ORIGIN.lon));
 
     const response = await fetchWithTimeout(url.toString());
     if (!response.ok) return null;
@@ -79,6 +91,7 @@ async function geocodeAddress(address: string): Promise<C | null> {
         geometry?: {
           coordinates?: [number, number];
         };
+        properties?: { name?: string; street?: string; housenumber?: string; district?: string; city?: string; state?: string; countrycode?: string };
       }>;
     };
 
@@ -86,11 +99,10 @@ async function geocodeAddress(address: string): Promise<C | null> {
     const longitude = Number(coordinates?.[0]);
     const latitude = Number(coordinates?.[1]);
 
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-      return null;
-    }
-
-    return { lat: latitude, lon: longitude };
+    const p = data.features?.[0]?.properties;
+    if (!validCoordinates(coordinates?.[1], coordinates?.[0]) || (p?.countrycode && p.countrycode.toUpperCase() !== "BR")) return null;
+    const locatedAddress = [p?.street || p?.name, p?.housenumber, p?.district, p?.city, p?.state].filter(Boolean).join(", ") || query;
+    return { lat: latitude, lon: longitude, locatedAddress, approximate: !p?.housenumber };
   } catch {
     return null;
   }
@@ -155,8 +167,7 @@ async function lookupBrasilApiV2(cep: string): Promise<CepData | null> {
       !data.street ||
       !data.city ||
       !data.state ||
-      !Number.isFinite(latitude) ||
-      !Number.isFinite(longitude)
+      !validCoordinates(data.location?.coordinates?.latitude, data.location?.coordinates?.longitude)
     ) {
       return null;
     }
@@ -170,40 +181,6 @@ async function lookupBrasilApiV2(cep: string): Promise<CepData | null> {
       latitude,
       longitude,
     };
-  } catch {
-    return null;
-  }
-}
-
-async function lookupViaCep(cep: string): Promise<CepData | null> {
-  try {
-    const response = await fetchWithTimeout(
-      `https://viacep.com.br/ws/${cep}/json/`,
-    );
-
-    if (!response.ok) return null;
-
-    const data = (await response.json()) as {
-      erro?: boolean;
-      cep?: string;
-      logradouro?: string;
-      bairro?: string;
-      localidade?: string;
-      uf?: string;
-    };
-
-    if (
-      data.erro ||
-      !data.logradouro ||
-      !data.localidade ||
-      !data.uf
-    ) {
-      return null;
-    }
-
-    // ViaCEP não fornece coordenadas. Ele só entra como fallback para
-    // validar o CEP; sem coordenadas não calculamos a distância automaticamente.
-    return null;
   } catch {
     return null;
   }
@@ -224,75 +201,37 @@ export async function POST(request: Request) {
     };
 
     const cep = digits(body.cep);
-
-    if (!/^\d{8}$/.test(cep)) {
-      return Response.json(
-        { error: "Informe um CEP válido com 8 números." },
-        { status: 400 },
-      );
+    const standalone = body.cep === undefined && body.number === undefined;
+    const address = typeof body.address === "string" ? body.address.trim() : "";
+    if (standalone ? !address : !/^\d{8}$/.test(cep)) {
+      return Response.json({ error: standalone ? "Informe o endereço completo." : "Informe um CEP válido com 8 números." }, { status: 400 });
+    }
+    if (!standalone && !body.number?.trim()) {
+      return Response.json({ error: "Informe o número do endereço para continuar." }, { status: 400 });
     }
 
-    if (!body.number?.trim()) {
-      return Response.json(
-        { error: "Informe o número do endereço para continuar." },
-        { status: 400 },
-      );
-    }
+    const validatedAddress = standalone ? address : [
+      body.street?.trim(), body.number?.trim(), body.neighborhood?.trim(),
+      body.city?.trim(), body.state?.trim(), cep, "Brasil",
+    ].filter(Boolean).join(", ");
 
-    const cepData = await lookupBrasilApiV2(cep);
-    const validatedAddress = [
-      body.street?.trim() || cepData?.street || "",
-      body.number?.trim() || "",
-      body.neighborhood?.trim() || cepData?.neighborhood || "",
-      body.city?.trim() || cepData?.city || "",
-      body.state?.trim() || cepData?.state || "",
-      cep,
-    ]
-      .filter(Boolean)
-      .join(", ");
-
-    // Primeiro tentamos localizar o endereço completo, incluindo o número.
-    // Isso evita usar o ponto aproximado do CEP quando ele estiver impreciso.
+    // Procura primeiro o endereço completo; só usa coordenadas aproximadas
+    // do CEP ou da rua se a localização exata falhar.
     let destination = await geocodeAddress(validatedAddress);
-
-    // Se não houver resultado para o número exato, tentamos o logradouro +
-    // bairro/cidade. Essa busca é apenas um fallback de localização.
-    if (!destination) {
-      const streetAddress = [
-        body.street?.trim() || cepData?.street || "",
-        body.neighborhood?.trim() || cepData?.neighborhood || "",
-        body.city?.trim() || cepData?.city || "",
-        body.state?.trim() || cepData?.state || "",
-      ]
-        .filter(Boolean)
-        .join(", ");
-
-      destination = await geocodeAddress(streetAddress);
-    }
-
-    if (!destination) {
-      const bodyLatitude = Number(body.latitude);
-      const bodyLongitude = Number(body.longitude);
-
-      if (Number.isFinite(bodyLatitude) && Number.isFinite(bodyLongitude)) {
-        destination = { lat: bodyLatitude, lon: bodyLongitude };
-      } else if (cepData) {
-        destination = {
-          lat: cepData.latitude,
-          lon: cepData.longitude,
-        };
+    if (!destination && !standalone) {
+      const streetAddress = [body.street?.trim(), body.neighborhood?.trim(), body.city?.trim(), body.state?.trim(), "Brasil"].filter(Boolean).join(", ");
+      if (body.street?.trim()) destination = await geocodeAddress(streetAddress);
+      if (destination) destination.approximate = true;
+      if (!destination && validCoordinates(body.latitude, body.longitude)) {
+        destination = { lat: Number(body.latitude), lon: Number(body.longitude), locatedAddress: "Localização aproximada do CEP " + cep, approximate: true };
+      }
+      if (!destination) {
+        const cepData = await lookupBrasilApiV2(cep);
+        if (cepData) destination = { lat: cepData.latitude, lon: cepData.longitude, locatedAddress: "Localização aproximada do CEP " + cep, approximate: true };
       }
     }
-
     if (!destination) {
-      await lookupViaCep(cep);
-      return Response.json(
-        {
-          error:
-            "Não conseguimos localizar este endereço para calcular a entrega agora. Confira os dados e tente novamente.",
-        },
-        { status: 503 },
-      );
+      return Response.json({ error: "Não conseguimos localizar este endereço. Confira rua, número, bairro e cidade e tente novamente." }, { status: 503 });
     }
 
     const oneWayKm = await drivingDistanceKm(ORIGIN, destination);
@@ -326,6 +265,10 @@ export async function POST(request: Request) {
     return Response.json(
       {
         fee: Number(fee.toFixed(2)),
+        oneWayKm,
+        roundTripKm,
+        locatedAddress: destination.locatedAddress,
+        approximate: destination.approximate,
         freeShippingEligible: oneWayKm >= 0 && oneWayKm <= 12,
       },
       { headers: { "Cache-Control": "no-store" } },
