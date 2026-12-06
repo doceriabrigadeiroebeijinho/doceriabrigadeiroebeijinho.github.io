@@ -1,4 +1,4 @@
-import { ordersClosed } from "../../natal/deadline";
+import { ordersClosed, ORDERS_CLOSED_MESSAGE } from "../../natal/deadline";
 import { NextResponse } from "next/server";
 
 type OrderRequestBody = {
@@ -567,7 +567,7 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json()) as OrderRequestBody;
     if (ordersClosed() && body.items?.some(item => item.name?.startsWith("Natal · "))) {
-      return NextResponse.json({success:false,error:"As encomendas de Natal encerraram em 22/12/2026."}, {status:400});
+      return NextResponse.json({success:false,error:ORDERS_CLOSED_MESSAGE}, {status:400});
     }
 
     const {

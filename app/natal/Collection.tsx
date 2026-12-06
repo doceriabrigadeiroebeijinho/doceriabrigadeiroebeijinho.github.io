@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 import "./collection.css";
-import { ordersClosed } from "./deadline";
+import { ordersClosed, ORDER_DEADLINE_LABEL, ORDERS_CLOSED_MESSAGE } from "./deadline";
 
 type Selection = {
   name: string;
@@ -92,6 +92,7 @@ export function Collection({
             Sabores que encantam, presentes que surpreendem e momentos para
             compartilhar.
           </p>
+          <p>{ordersClosed() ? ORDERS_CLOSED_MESSAGE : `Encomendas até ${ORDER_DEADLINE_LABEL}.`}</p>
           <a className="candy-cta" href="#chocotones">
             Conheça a coleção
           </a>

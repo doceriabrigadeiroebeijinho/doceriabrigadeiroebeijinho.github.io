@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Collection } from "./natal/Collection";
-import { ordersClosed } from "./natal/deadline";
+import { ordersClosed, ORDERS_CLOSED_MESSAGE } from "./natal/deadline";
 import StorefrontIcon from "./components/StorefrontIcon";
 import { cakeTiers, cakeSizeCatalog, cakeMassPrice, classicFillings, specialFillings, gourmetFillings, sweetGroups, gifts } from "./catalogo/dados";
 import type { CakeTier, SweetGroup, CakeSizeId, CakeFillingType } from "./catalogo/dados";
@@ -1272,7 +1272,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   };
 
   const submitOrderDirectly = async () => {
-    if (ordersClosed() && cart.some(item => item.id.startsWith("natal-"))) { setCheckoutStep(0); setToast("As encomendas de Natal encerraram em 22/12/2026."); return; }
+    if (ordersClosed() && cart.some(item => item.id.startsWith("natal-"))) { setCheckoutStep(0); setToast(ORDERS_CLOSED_MESSAGE); return; }
     if (cart.length === 0) { setCheckoutStep(0); setToast("Adicione pelo menos um item ao pedido"); return; }
     if (!customer.name.trim() || !customer.phone.trim()) { setCheckoutStep(2); setToast("Preencha nome e WhatsApp para continuar"); return; }
     if (!details.eventDate || !details.eventTime) { setCheckoutStep(1); setToast("Informe a data e o horário da encomenda"); return; }
