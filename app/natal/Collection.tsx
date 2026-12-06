@@ -125,12 +125,12 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>Grande · 580 g</small>
-                    <strong>R$ 79,90</strong>
+                    <strong>R$ 82,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Chocotone Dois Amores"
-                  options={[{ label: "Grande · 580 g", price: 79.9 }]}
+                  options={[{ label: "Grande · 580 g", price: 82.90 }]}
                   add={add}
                 />
               </div>
@@ -146,12 +146,12 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>Grande · 580 g</small>
-                    <strong>R$ 89,90</strong>
+                    <strong>R$ 92,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Chocotone Ninho com Nutella"
-                  options={[{ label: "Grande · 580 g", price: 89.9 }]}
+                  options={[{ label: "Grande · 580 g", price: 92.90 }]}
                   add={add}
                 />
               </div>
@@ -169,12 +169,12 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>Grande · 580 g</small>
-                    <strong>R$ 99,90</strong>
+                    <strong>R$ 102,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Chocotone Ferrero Rocher"
-                  options={[{ label: "Grande · 580 g", price: 99.9 }]}
+                  options={[{ label: "Grande · 580 g", price: 102.90 }]}
                   add={add}
                 />
               </div>
@@ -187,12 +187,12 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>Grande · 580 g</small>
-                    <strong>R$ 99,90</strong>
+                    <strong>R$ 102,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Chocotone Kinder"
-                  options={[{ label: "Grande · 580 g", price: 99.9 }]}
+                  options={[{ label: "Grande · 580 g", price: 102.90 }]}
                   add={add}
                 />
               </div>
@@ -219,9 +219,9 @@ export function Collection({
                 <div className="candy-info">
                   <h3>{flavor}</h3>
                   <div className="candy-prices">
-                    <div><small>Mini · 120 g</small><strong>R$ 35,90</strong></div>
+                    <div><small>Mini · 120 g</small><strong>R$ 37,90</strong></div>
                   </div>
-                  <Buy name="Mini chocotones" options={[{ label: `${flavor} · 120 g`, price: 35.9 }]} add={add} />
+                  <Buy name="Mini chocotones" options={[{ label: `${flavor} · 120 g`, price: 37.90 }]} add={add} />
                 </div>
               </article>
             ))}
@@ -250,18 +250,18 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>P · 850 g</small>
-                    <strong>R$ 89,90</strong>
+                    <strong>R$ 92,90</strong>
                   </div>
                   <div>
                     <small>M · 1,7 kg</small>
-                    <strong>R$ 149,90</strong>
+                    <strong>R$ 154,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Sensação de Morango"
                   options={[
-                    { label: "P · 850 g", price: 89.9 },
-                    { label: "M · 1,7 kg", price: 149.9 },
+                    { label: "P · 850 g", price: 92.90 },
+                    { label: "M · 1,7 kg", price: 154.90 },
                   ]}
                   add={add}
                 />
@@ -278,18 +278,18 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>P · 850 g</small>
-                    <strong>R$ 89,90</strong>
+                    <strong>R$ 92,90</strong>
                   </div>
                   <div>
                     <small>M · 1,7 kg</small>
-                    <strong>R$ 149,90</strong>
+                    <strong>R$ 154,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Bombom de Uva"
                   options={[
-                    { label: "P · 850 g", price: 89.9 },
-                    { label: "M · 1,7 kg", price: 149.9 },
+                    { label: "P · 850 g", price: 92.90 },
+                    { label: "M · 1,7 kg", price: 154.90 },
                   ]}
                   add={add}
                 />
@@ -309,18 +309,18 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>P · 850 g</small>
-                    <strong>R$ 79,90</strong>
+                    <strong>R$ 82,90</strong>
                   </div>
                   <div>
                     <small>M · 1,7 kg</small>
-                    <strong>R$ 129,90</strong>
+                    <strong>R$ 133,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Trufada de Maracujá"
                   options={[
-                    { label: "P · 850 g", price: 79.9 },
-                    { label: "M · 1,7 kg", price: 129.9 },
+                    { label: "P · 850 g", price: 82.90 },
+                    { label: "M · 1,7 kg", price: 133.90 },
                   ]}
                   add={add}
                 />
@@ -340,18 +340,18 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>P · 850 g</small>
-                    <strong>R$ 79,90</strong>
+                    <strong>R$ 82,90</strong>
                   </div>
                   <div>
                     <small>M · 1,7 kg</small>
-                    <strong>R$ 129,90</strong>
+                    <strong>R$ 133,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Torta de Limão"
                   options={[
-                    { label: "P · 850 g", price: 79.9 },
-                    { label: "M · 1,7 kg", price: 129.9 },
+                    { label: "P · 850 g", price: 82.90 },
+                    { label: "M · 1,7 kg", price: 133.90 },
                   ]}
                   add={add}
                 />
@@ -368,18 +368,18 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>P · 850 g</small>
-                    <strong>R$ 79,90</strong>
+                    <strong>R$ 82,90</strong>
                   </div>
                   <div>
                     <small>M · 1,7 kg</small>
-                    <strong>R$ 129,90</strong>
+                    <strong>R$ 133,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Banoffee"
                   options={[
-                    { label: "P · 850 g", price: 79.9 },
-                    { label: "M · 1,7 kg", price: 129.9 },
+                    { label: "P · 850 g", price: 82.90 },
+                    { label: "M · 1,7 kg", price: 133.90 },
                   ]}
                   add={add}
                 />
@@ -407,12 +407,12 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>Unidade</small>
-                    <strong>R$ 5,90</strong>
+                    <strong>R$ 6,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Card Doce Natal"
-                  options={[{ label: "Unidade", price: 5.9 }]}
+                  options={[{ label: "Unidade", price: 6.90 }]}
                   add={add}
                 />
               </div>
@@ -425,15 +425,15 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>Unidade</small>
-                    <strong>R$ 19,90</strong>
+                    <strong>R$ 20,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Caixa Mimo"
                   options={[
-                    { label: "Brigadeiro", price: 19.9 },
-                    { label: "Ninho", price: 19.9 },
-                    { label: "Brigadeiro e Ninho", price: 19.9 },
+                    { label: "Brigadeiro", price: 20.90 },
+                    { label: "Ninho", price: 20.90 },
+                    { label: "Brigadeiro e Ninho", price: 20.90 },
                   ]}
                   add={add}
                 />
@@ -447,15 +447,15 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>Unidade</small>
-                    <strong>R$ 25,90</strong>
+                    <strong>R$ 26,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Caixa Encanto"
                   options={[
-                    { label: "Brigadeiro", price: 25.9 },
-                    { label: "Ninho", price: 25.9 },
-                    { label: "Brigadeiro e Ninho", price: 25.9 },
+                    { label: "Brigadeiro", price: 26.90 },
+                    { label: "Ninho", price: 26.90 },
+                    { label: "Brigadeiro e Ninho", price: 26.90 },
                   ]}
                   add={add}
                 />
@@ -474,12 +474,12 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>Unidade</small>
-                    <strong>R$ 21,90</strong>
+                    <strong>R$ 22,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Caixa Árvore de Natal"
-                  options={[{ label: "Unidade", price: 21.9 }]}
+                  options={[{ label: "Unidade", price: 22.90 }]}
                   add={add}
                 />
               </div>
@@ -495,12 +495,12 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>Unidade</small>
-                    <strong>R$ 19,90</strong>
+                    <strong>R$ 20,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Chocotone Bites"
-                  options={[{ label: "Unidade", price: 19.9 }]}
+                  options={[{ label: "Unidade", price: 20.90 }]}
                   add={add}
                 />
               </div>
@@ -519,12 +519,12 @@ export function Collection({
                 <div className="candy-prices">
                   <div>
                     <small>Unidade</small>
-                    <strong>R$ 99,90</strong>
+                    <strong>R$ 102,90</strong>
                   </div>
                 </div>
                 <Buy
                   name="Caixa Mix Premium"
-                  options={[{ label: "Unidade", price: 99.9 }]}
+                  options={[{ label: "Unidade", price: 102.90 }]}
                   add={add}
                 />
               </div>

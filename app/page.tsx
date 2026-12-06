@@ -1467,12 +1467,12 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
               <a href="/docinhos">
                 <span className="catalog-link-symbol">🍬</span>
                 <span><strong>Doces e bombons</strong><small>Sabores e quantidades</small></span>
-                <b>A partir de R$ 40,00 / 25 un.</b><em>Ver doces →</em>
+                <b>A partir de {formatMoney(sweetGroups[0].hundredPrice / 4)} / 25 un.</b><em>Ver doces →</em>
               </a>
               <a href="/presentes">
                 <span className="catalog-link-symbol">🎁</span>
                 <span><strong>Presentes e kits</strong><small>Bentôs, cupcakes e combos</small></span>
-                <b>A partir de R$ 59,90</b><em>Ver presentes →</em>
+                <b>A partir de {formatMoney(gifts.find((gift) => gift.id === "bento")?.price ?? 0)}</b><em>Ver presentes →</em>
               </a>
             </div>
           </>
