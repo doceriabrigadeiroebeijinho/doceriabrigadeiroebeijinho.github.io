@@ -39,7 +39,7 @@ export const cakeTiers: CakeTier[] = [
     description:
       "Receitas que agradam toda a família, com três camadas de massa e duas de recheio.",
     fillings: classicFillings,
-    prices: { mini: 118.90, p: 164.90, m: 200.90, g: 314.90, gg: 417.90 },
+    prices: { mini: 115.00, p: 165.00, m: 200.00, g: 315.00, gg: 415.00 },
   },
   {
     id: "bolo-especial",
@@ -48,7 +48,7 @@ export const cakeTiers: CakeTier[] = [
     description:
       "Recheios com frutas, Nutella, nozes e mousses para deixar a comemoração ainda mais especial.",
     fillings: specialFillings,
-    prices: { mini: 140.90, p: 195.90, m: 236.90, g: 360.90, gg: 484.90 },
+    prices: { mini: 155.00, p: 195.00, m: 250.00, g: 370.00, gg: 480.00 },
   },
   {
     id: "bolo-gourmet",
@@ -57,7 +57,7 @@ export const cakeTiers: CakeTier[] = [
     description:
       "Sabores sofisticados com pistache, castanhas, amêndoas e frutas frescas.",
     fillings: gourmetFillings,
-    prices: { mini: 159.90, p: 216.90, m: 267.90, g: 417.90, gg: 509.90 },
+    prices: { mini: 185.00, p: 235.00, m: 300.00, g: 450.00, gg: 550.00 },
   },
   {
     id: "corte-classico",
@@ -66,7 +66,7 @@ export const cakeTiers: CakeTier[] = [
     description:
       "Bolo retangular de aproximadamente 5 kg, chantilly branco e sem decoração personalizada.",
     fillings: classicFillings,
-    prices: { corte: 370.90 },
+    prices: { corte: 420.00 },
   },
   {
     id: "corte-especial",
@@ -75,7 +75,7 @@ export const cakeTiers: CakeTier[] = [
     description:
       "Ideal para acompanhar bolo cenográfico e servir cerca de 50 pessoas com praticidade.",
     fillings: specialFillings,
-    prices: { corte: 448.90 },
+    prices: { corte: 500.00 },
   },
   {
     id: "corte-gourmet",
@@ -84,7 +84,7 @@ export const cakeTiers: CakeTier[] = [
     description:
       "Versão gourmet para eventos maiores, sem decoração personalizada e pronta para o corte.",
     fillings: gourmetFillings,
-    prices: { corte: 499.90 },
+    prices: { corte: 610.00 },
   },
 ];
 
@@ -434,7 +434,7 @@ export const gifts = [
     name: "Bentô individual",
     description:
       "Bolo individual com frase personalizada, colher, vela, caixinha e sacolinha pronta para presentear.",
-    price: 61.90,
+    price: 65.90,
     minQty: 1,
     image: "/assets/bento-personalized.webp",
   },
@@ -443,7 +443,7 @@ export const gifts = [
     name: "Combo Bentô",
     description:
       "Bentô personalizado + 6 docinhos. Opções: 3 brigadeiros + 3 Ninhos, 6 brigadeiros ou 6 Ninhos.",
-    price: 77.90,
+    price: 80.90,
     minQty: 1,
     image: "/assets/gift-combo-bento.webp",
   },
