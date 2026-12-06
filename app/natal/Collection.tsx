@@ -219,9 +219,9 @@ export function Collection({
                 <div className="candy-info">
                   <h3>{flavor}</h3>
                   <div className="candy-prices">
-                    <div><small>Mini · 120 g</small><strong>R$ 25,90</strong></div>
+                    <div><small>Mini · 120 g</small><strong>R$ 35,90</strong></div>
                   </div>
-                  <Buy name="Mini chocotones" options={[{ label: `${flavor} · 120 g`, price: 25.9 }]} add={add} />
+                  <Buy name="Mini chocotones" options={[{ label: `${flavor} · 120 g`, price: 35.9 }]} add={add} />
                 </div>
               </article>
             ))}
