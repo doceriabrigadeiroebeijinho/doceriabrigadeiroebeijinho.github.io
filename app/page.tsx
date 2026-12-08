@@ -2,7 +2,7 @@
 
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Collection } from "./natal/Collection";
 import { ordersClosed, ORDERS_CLOSED_MESSAGE } from "./natal/deadline";
 import StorefrontIcon from "./components/StorefrontIcon";
@@ -565,8 +565,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
     setToast(`${item.name} adicionado ao pedido`);
   };
 
-  const addCake = (cake: (typeof cakeSizeCatalog)[number]) => {
-    const choice = cakeChoices[cake.id];
+  const buildCakeItem = (cake: (typeof cakeSizeCatalog)[number], choice: (typeof cakeChoices)[CakeSizeId]): Omit<CartItem, "key"> => {
     const selectedDecorations = cake.id === "corte" ? [] : choice.decorations;
     const decorationTotal = selectedDecorations.reduce(
       (sum, optionId) => sum + cakeDecorationPrice(optionId, cake.id),
@@ -595,7 +594,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
           ? "Especial"
           : "Gourmet";
 
-    addItem({
+    return {
       id: cake.id,
       name: cake.name,
       variant: `${cake.subtitle} · recheio ${fillingTypeLabel} · massa ${choice.mass.toLowerCase()} · modelo ${choice.model.toLowerCase()} · ${choice.filling} · ${
@@ -608,19 +607,20 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       step: 1,
       unitPrice,
       requires48h,
-    });
+    };
   };
+  const addCake = (cake: (typeof cakeSizeCatalog)[number]) => addItem(buildCakeItem(cake, cakeChoices[cake.id]));
 
-  const addSweet = (
+  const buildSweetItem = (
     group: SweetGroup,
     sweet: SweetGroup["items"][number],
-  ) => {
-    const quantity = sweetQuantities[sweet.id] ?? 25;
-    const wrapperColor = sweetWrappers[sweet.id] ?? "Branca";
+    quantity: number,
+    wrapperColor: string,
+  ): Omit<CartItem, "key"> => {
     const wrapper =
       wrapperOptions.find((option) => option.value === wrapperColor) ??
       wrapperOptions[0];
-    addItem({
+    return {
       id: sweet.id,
       name: sweet.name,
       variant: `${group.name} · Forminha ${wrapper.value}`,
@@ -631,8 +631,81 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       wrapperColor: wrapper.value,
       requires48h:
         complexSweetGroupIds.has(group.id) || wrapper.value !== "Branca",
-    });
+    };
   };
+  const addSweet = (group: SweetGroup, sweet: SweetGroup["items"][number]) =>
+    addItem(buildSweetItem(group, sweet, sweetQuantities[sweet.id] ?? 25, sweetWrappers[sweet.id] ?? "Branca"));
+
+  // Links de orçamento: apenas identificadores do catálogo, nunca preço ou dados pessoais.
+  // O cliente revisa e envia o pedido pelo checkout normal.
+  const prefilledLinkHandled = useRef(false);
+  useEffect(() => {
+    if (!cartReady || prefilledLinkHandled.current) return;
+    prefilledLinkHandled.current = true;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("pedido") !== "1") return;
+    const items: Omit<CartItem, "key">[] = [];
+    const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+    const size = params.get("tamanho");
+    let invalid = false;
+    if (size) {
+      const cake = cakeSizeCatalog.find(entry => entry.id === normalize(size));
+      const requestedFilling = params.get("recheio");
+      const requestedMass = params.get("massa") || "Branca";
+      const mass = ["Branca", "Chocolate", "Cacau Black"].find(value => normalize(value) === normalize(requestedMass));
+      const types: CakeFillingType[] = ["Classico", "Especial", "Gourmet"];
+      const fillingType = cake && requestedFilling && types.find(type => cake.fillings[type].some(value => normalize(value) === normalize(requestedFilling)));
+      const filling = cake && fillingType && cake.fillings[fillingType].find(value => normalize(value) === normalize(requestedFilling));
+      const decorations = params.has("decoracao")
+        ? [...new Set(params.getAll("decoracao").filter(value => value !== "nenhuma"))]
+        : ["topo"];
+      if (cake && fillingType && filling && mass && decorations.every(id => cakeDecorationOptions.some(option => option.id === id))) {
+        const choice = { fillingType, filling, mass, model: "Chantilly", decorations: cake.id === "corte" ? [] : decorations };
+        items.push(buildCakeItem(cake, choice));
+        setCakeChoices(current => ({ ...current, [cake.id]: choice }));
+      } else invalid = true;
+    }
+    const requestedSweets = params.getAll("doce");
+    if (requestedSweets.length > 30) invalid = true;
+    for (const value of requestedSweets.slice(0, 30)) {
+      const [id, rawQty, wrapper = "Branca", extra] = value.split(":");
+      const group = sweetGroups.find(entry => entry.items.some(sweet => sweet.id === id));
+      const sweet = group?.items.find(entry => entry.id === id);
+      const quantity = Number(rawQty);
+      if (!extra && group && sweet && sweetQuantityOptions.includes(quantity) && wrapperOptions.some(option => option.value === wrapper)) {
+        items.push(buildSweetItem(group, sweet, quantity, wrapper));
+      } else invalid = true;
+    }
+    // Reabrir o mesmo link não duplica itens; preservar o restante do carrinho.
+    if (items.length) {
+      setCart(current => {
+        const next = [...current];
+        for (const item of items) {
+          const key = `${item.id}::${item.variant}`;
+          const index = next.findIndex(existing => existing.key === key);
+          if (index < 0) next.push({ ...item, key });
+          else next[index] = { ...item, key, qty: Math.max(next[index].qty, item.qty) };
+        }
+        return next;
+      });
+    }
+    const date = params.get("data") || "";
+    const time = params.get("hora") || "";
+    if (date && createDateOptions().some(option => option.value === date)) {
+      const times = new Date(`${date}T12:00:00`).getDay() === 0 ? sundayTimeOptions : weekdayTimeOptions;
+      setDetails(current => ({ ...current, eventDate: date, eventTime: times.includes(time) ? time : "" }));
+      if (time && !times.includes(time)) invalid = true;
+    } else if (date || time) invalid = true;
+    const service = params.get("entrega");
+    if (service === "sim" || service === "nao") {
+      setDelivery(current => ({ ...current, service: service === "sim" ? "Entrega" : "Retirada" }));
+    }
+    setCheckoutStep(0);
+    setOrderOpen(true);
+    setToast(invalid || !items.length ? "Confira as opções do link e complete seu pedido." : "Pedido pré-preenchido. Confira os itens e continue.");
+  }, [cartReady]);
+
+
 
   const changeQuantity = (key: string, direction: number) => {
     setCart((current) =>
