@@ -130,6 +130,8 @@ type CartItem = {
   qty: number;
   step: number;
   unitPrice: number;
+  fixedFee?: number;
+  minQty?: number;
   wrapperColor?: string;
   requires48h?: boolean;
 };
@@ -184,6 +186,8 @@ const cupcakePriceWithTopper = (quantity: number, withTopper: boolean) => {
   const basePrice = gifts.find((gift) => gift.id === "cupcake")?.price ?? 0;
   return withTopper ? basePrice + 6 / 12 : basePrice;
 };
+
+const cartItemTotal = (item: CartItem) => item.qty * item.unitPrice + (item.fixedFee ?? 0);
 
 const formatMoney = (value: number) =>
   new Intl.NumberFormat("pt-BR", {
@@ -457,6 +461,9 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
     cupcakeFilling: "Brigadeiro Tradicional",
     cupcakeQty: 12,
     cupcakeTopper: false,
+    bemCasadoFilling: "Doce de leite",
+    bemCasadoQty: "12",
+    bemCasadoTag: false,
     bentoMass: "Branca",
     bentoFillingType: "Clássico",
     bentoFilling: "Brigadeiro com Ninho",
@@ -520,8 +527,10 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       : weekdayTimeOptions;
   }, [details.eventDate]);
 
+  const bemCasadoQuantity = Number(giftChoices.bemCasadoQty);
+  const bemCasadoValid = Number.isSafeInteger(bemCasadoQuantity) && bemCasadoQuantity >= 12;
   const subtotal = useMemo(
-    () => cart.reduce((sum, item) => sum + item.qty * item.unitPrice, 0),
+    () => cart.reduce((sum, item) => sum + cartItemTotal(item), 0),
     [cart],
   );
   const addressKey = JSON.stringify([delivery.cep, delivery.street, delivery.number, delivery.neighborhood, delivery.city, delivery.state, delivery.latitude, delivery.longitude]);
@@ -712,7 +721,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       current
         .map((item) =>
           item.key === key
-            ? { ...item, qty: item.qty + item.step * direction }
+            ? { ...item, qty: item.minQty ? Math.max(item.minQty, item.qty + item.step * direction) : item.qty + item.step * direction }
             : item,
         )
         .filter((item) => item.qty > 0),
@@ -1368,7 +1377,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
           orderCode, name: customer.name.trim(), phone: customer.phone.trim(),
           eventDate: details.eventDate, eventTime: details.eventTime, service: delivery.service,
           address: delivery.service === "Entrega" ? formattedAddress : ORIGIN,
-          items: cart.map((item) => ({ name: item.name, variant: item.variant, type: item.type, quantity: item.qty, totalCents: Math.round(item.qty * item.unitPrice * 100) })),
+          items: cart.map((item) => ({ name: item.name, variant: item.variant, type: item.type, quantity: item.qty, totalCents: Math.round(cartItemTotal(item) * 100) })),
           totalCents: Math.round(total * 100),
           paymentMethod: `${paymentMethod} · restante: ${balancePaymentMethod}`,
           summary: {
@@ -1407,7 +1416,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
           variant: item.variant,
           type: item.type,
           quantity: item.qty,
-          totalCents: Math.round(item.qty * item.unitPrice * 100),
+          totalCents: Math.round(cartItemTotal(item) * 100),
         })),
         personalization: {
           phrase: details.phrase,
@@ -2026,10 +2035,30 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                 <details className="catalog-item-details">
                   <summary className="catalog-item-summary text-only">
                     <div className="catalog-summary-name"><h3>{gift.name}</h3><span>{gift.description}</span></div>
-                    <div className="catalog-summary-prices catalog-summary-single"><span>A partir de <b>{formatMoney(gift.price)}</b></span></div>
+                    <div className="catalog-summary-prices catalog-summary-single"><span>{gift.id === "bem-casado" ? <> <b>{formatMoney(gift.price)}</b> / un.</> : <>A partir de <b>{formatMoney(gift.price)}</b></>}</span></div>
                     <strong className="catalog-summary-action">Escolher <span aria-hidden="true">⌄</span></strong>
                   </summary>
                   <div className="catalog-item-options">
+                {gift.id === "bem-casado" && (
+                  <div className="gift-options">
+                    <label>Massa <strong>Branca</strong></label>
+                    <label>Recheio
+                      <select value={giftChoices.bemCasadoFilling} onChange={event => setGiftChoices(current => ({...current, bemCasadoFilling: event.target.value}))}>
+                        {["Doce de leite", "Ninho", "Brigadeiro"].map(filling => <option key={filling}>{filling}</option>)}
+                      </select>
+                    </label>
+                    <label>Quantidade (mínimo 12 unidades)
+                      <input type="number" min={12} step={1} value={giftChoices.bemCasadoQty} onChange={event => setGiftChoices(current => ({...current, bemCasadoQty: event.target.value}))} />
+                    </label>
+                    <label>Tag personalizada (adicional fixo)
+                      <select value={giftChoices.bemCasadoTag ? "Sim" : "Não"} onChange={event => setGiftChoices(current => ({...current, bemCasadoTag: event.target.value === "Sim"}))}>
+                        <option value="Não">Sem tag</option>
+                        <option value="Sim">Com tag (+ R$ 12,00)</option>
+                      </select>
+                    </label>
+                    <p>Embalagem individual em papel e fita de cetim inclusa.</p>
+                  </div>
+                )}
                 {gift.id === "cupcake" && (
                   <div className="gift-options">
                     <label>
@@ -2236,7 +2265,9 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                 )}
                 <div className="gift-card-footer">
                   <strong>
-                    {gift.id === "cupcake"
+                    {gift.id === "bem-casado"
+                      ? bemCasadoValid ? `${formatMoney(gift.price)} cada · Total ${formatMoney(bemCasadoQuantity * gift.price + (giftChoices.bemCasadoTag ? 12 : 0))}` : "Mínimo de 12 unidades"
+                      : gift.id === "cupcake"
                       ? `${formatMoney(cupcakePriceWithTopper(giftChoices.cupcakeQty, giftChoices.cupcakeTopper))} cada`
                       : gift.id === "bento"
                         ? formatMoney(bentoFillingPrice("bento", giftChoices.bentoFillingType))
@@ -2246,12 +2277,15 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                   </strong>
                   <button
                     type="button"
+                    disabled={gift.id === "bem-casado" && !bemCasadoValid}
                     onClick={() =>
                       addItem({
                         id: gift.id,
                         name: gift.name,
                         variant:
-                          gift.id === "cupcake"
+                          gift.id === "bem-casado"
+                            ? `Massa branca · recheio ${giftChoices.bemCasadoFilling} · papel e fita de cetim${giftChoices.bemCasadoTag ? " · tag personalizada (+ R$ 12,00)" : " · sem tag"}`
+                            : gift.id === "cupcake"
                             ? `Massa ${giftChoices.cupcakeMass.toLowerCase()} · recheio ${giftChoices.cupcakeFilling} · cobertura de chantilly`
                             : gift.id === "bento"
                               ? `Massa ${giftChoices.bentoMass.toLowerCase()} · recheio ${giftChoices.bentoFillingType.toLowerCase()} — ${giftChoices.bentoFilling} · frase personalizada`
@@ -2260,10 +2294,11 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                                 : "presenteável",
                         type: "gift",
                         qty:
-                          gift.id === "cupcake"
+                          gift.id === "bem-casado" ? bemCasadoQuantity : gift.id === "cupcake"
                             ? giftChoices.cupcakeQty
                             : gift.minQty,
-                        step: gift.id === "cupcake" ? 12 : gift.minQty,
+                        step: gift.id === "bem-casado" ? 1 : gift.id === "cupcake" ? 12 : gift.minQty,
+                        ...(gift.id === "bem-casado" ? { minQty: 12, fixedFee: giftChoices.bemCasadoTag ? 12 : 0 } : {}),
                         unitPrice:
                           gift.id === "cupcake"
                             ? cupcakePriceWithTopper(giftChoices.cupcakeQty, giftChoices.cupcakeTopper)
@@ -2576,7 +2611,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                             <button type="button" onClick={() => changeQuantity(item.key, 1)} aria-label={`Aumentar ${item.name}`}>
                               +
                             </button>
-                            <strong>{formatMoney(item.qty * item.unitPrice)}</strong>
+                            <strong>{formatMoney(cartItemTotal(item))}</strong>
                           </div>
                         </article>
                       ))}
