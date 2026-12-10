@@ -421,6 +421,14 @@ export const sweetGroups: SweetGroup[] = [
 
 export const gifts = [
   {
+    id: "bem-casado",
+    name: "Bem-casado",
+    description: "Massa branca, recheio de doce de leite, Ninho ou brigadeiro. Embalado individualmente em papel e fita de cetim. Mínimo de 12 unidades. Tag personalizada opcional por R$ 12,00.",
+    price: 6.90,
+    minQty: 12,
+    image: "",
+  },
+  {
     id: "cupcake",
     name: "Cupcake",
     description:
