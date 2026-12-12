@@ -142,3 +142,17 @@ test('autenticação simulada, e-mail obrigatório, cookie protegido, papéis e 
   for(let i=0;i<5;i++) await auth(login,sql);
   await assert.rejects(auth(login,sql),e=>e.status===429);
 });
+test('prévia permite apenas emails convidados e bloqueia cadastro e recuperação externos', async t=>{
+  const {requireInvitation}=await import('../central/auth.mjs');
+  const keys=['CENTRAL_MODE','CENTRAL_TEST_EMAILS'];
+  const saved={...process.env};
+  t.after(()=>{for(const k of keys){if(saved[k]===undefined)delete process.env[k];else process.env[k]=saved[k];}});
+  process.env.CENTRAL_MODE='teste';
+  delete process.env.CENTRAL_TEST_EMAILS;
+  assert.throws(()=>requireInvitation('a@example.test'));
+  process.env.CENTRAL_TEST_EMAILS='a@example.test';
+  requireInvitation(' A@EXAMPLE.TEST ');
+  for(const action of ['recuperar','cadastrar','entrar']){
+    await assert.rejects(auth({email:'b@example.test',action,password:'test_only'}),e=>e.status===403);
+  }
+});

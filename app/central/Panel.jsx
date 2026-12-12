@@ -37,7 +37,7 @@ function Login({run,busy}){
     run({action,...data});
   }}>
     <h1>{labels[action]}</h1>
-    <p>Ambiente de testes. Use apenas um e-mail de teste autorizado.</p>
+    <p>Acesso restrito à equipe de teste. Use o e-mail autorizado para esta prévia.</p>
     <label>E-mail<input required name="email" type="email" autoComplete="email"/></label>
     {action!=='recuperar'&&<label>Senha<input required minLength={8} name="password" type="password" autoComplete={action==='entrar'?'current-password':'new-password'}/></label>}
     <button disabled={busy}>{labels[action]}</button>
@@ -98,6 +98,7 @@ export default function Panel(){
     setFilter('');setTerm('');setMessage('');
   }
   async function load(){
+    if(new URLSearchParams(window.location.search).get("demo")==="1"){reset();return;}
     try {
       const next=await api();
       if(next.disabled) reset(); else setData(next);
@@ -141,7 +142,8 @@ export default function Panel(){
         }}>{k==='admin'?'Doceria':k==='cliente'?'Cliente':'Entregador'}</button>)}<button className="soft" onClick={reset}>Reiniciar</button></div>
       </div>}
       {message&&<p role="status" className="bb-alert">{message}</p>}
-      {data&&!role&&<Login run={run} busy={busy}/>}
+      {data&&!role&&<><Login run={run} busy={busy}/><p style={{textAlign:'center'}}><a href="/central?demo=1">Explorar a demonstração com dados fictícios</a></p></>}
+      {demo&&<p><a href="/central">Voltar à central</a></p>}
       {role&&<>
         <div className="bb-head"><h1>{titles[role]}</h1>{!demo&&<button className="soft" onClick={load}>Atualizar</button>}</div>
         {role==='admin'&&data.handoffs?.map(h=><div key={h.contact} className="bb-alert">Piloto do WhatsApp em pausa · {h.reason} <button onClick={()=>run({action:'retomar',contact:h.contact})}>Retomar piloto</button></div>)}

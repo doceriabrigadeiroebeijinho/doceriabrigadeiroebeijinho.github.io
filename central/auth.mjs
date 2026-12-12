@@ -4,6 +4,12 @@ const cookie='__Host-doceria';
 const sessionCookie=(value,seconds)=>cookie+'='+value+'; Path=/; Max-Age='+seconds+'; HttpOnly; Secure; SameSite=Lax';
 const cleanEmail=email=>String(email||'').trim().toLowerCase();
 
+export function requireInvitation(email){
+  if(process.env.CENTRAL_MODE!=='teste') return;
+  const allowed=(process.env.CENTRAL_TEST_EMAILS||'').split(',').map(cleanEmail).filter(Boolean);
+  if(!allowed.includes(cleanEmail(email))) fail('Acesso limitado a contas de teste autorizadas.',403);
+}
+
 export function sameSite(req){
   if(req.headers.get('origin')!==new URL(req.url).origin || req.headers.get('content-type')?.split(';')[0]!=='application/json')
     fail('Origem inválida.',403);
@@ -28,6 +34,7 @@ export async function current(req,sql=query){
   if(!token) fail('Entre com seu e-mail e senha.',401);
   const [user]=(await firebase('lookup',{idToken:token})).users||[];
   if(!user?.emailVerified || user.disabled || !user.localId) fail('Verifique seu e-mail.',401);
+  requireInvitation(user.email);
   const [person]=await sql('SELECT uid,email,role FROM people WHERE uid=?',user.localId);
   if(!person || person.email!==cleanEmail(user.email)) fail('Entre novamente.',401);
   return person;
@@ -38,6 +45,7 @@ export async function auth(input,sql=query){
   if(action==='sairConta') return {cookie:sessionCookie('',0)};
   const email=cleanEmail(input.email);
   if(email.length>254 || !/^\S+@\S+\.\S+$/.test(email)) fail('Confira o e-mail.');
+  requireInvitation(email);
   const reset=action==='recuperar';
   if(!reset && (typeof password!=='string'||password.length<8||password.length>256)) fail('Use de 8 a 256 caracteres.');
   const bucket=Math.floor(Date.now()/600000);
