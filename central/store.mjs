@@ -61,7 +61,7 @@ export async function change(sql,user,input) {
     driver=person.uid;
     if(stage==='ocorrencia') stage='pronto';
   } else if(admin && action==='retirar' && stage==='pronto' && row.service==='Retirada') stage='concluido';
-  else if(admin && action==='cancelar' && ['analise','entrada'].includes(stage) && note) stage='cancelado';
+  else if(admin && action==='cancelar' && ['analise','entrada'].includes(stage) && note && paid===0) stage='cancelado';
   else if(!admin && row.service==='Entrega' && driver===user.uid) {
     if(action==='sair' && stage==='pronto') stage='rota';
     else if(action==='entregar' && stage==='rota') stage='concluido';

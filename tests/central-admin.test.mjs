@@ -1,0 +1,81 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {DatabaseSync} from 'node:sqlite';
+import {readFileSync} from 'node:fs';
+import {registerHooks} from 'node:module';
+import {change,list} from '../central/store.mjs';
+const hook=registerHooks({resolve(name,ctx,next){return next(name.startsWith('../app/catalogo/')?name+'.ts':name,ctx);}});
+const {adminAction,adminOverview}=await import('../central/admin.mjs');
+hook.deregister();
+const admin={uid:'a',role:'admin'},client={uid:'c',role:'cliente'},driver={uid:'d',role:'entregador'};
+const now=Date.parse('2035-01-10T08:00:00-03:00');
+function db(t){
+ const conn=new DatabaseSync(':memory:');t.after(()=>conn.close());
+ conn.exec(readFileSync(new URL('../central/schema.sql',import.meta.url),'utf8'));
+ conn.exec("INSERT INTO people(uid,email,role) VALUES ('a','a@example.test','admin'),('c','c@example.test','cliente'),('d','d@example.test','entregador')");
+ return async (q,...p)=>conn.prepare(q).all(...p);
+}
+async function customer(sql,extra={}){return (await adminAction(sql,admin,{action:'clienteSalvar',name:'Cliente fictício',phone:'31900000000',...extra})).id;}
+function order(id,extra={}){return {action:'pedidoCriar',requestId:'f0000000-0000-4000-8000-000000000001',customerId:id,eventDate:'2035-01-15',eventTime:'15:00',service:'Retirada',items:[{name:'Bolo',quantity:2,unitCents:5000,variant:'Branco'}],paymentMethod:'Pix',discountCents:300,deliveryCents:0,reason:'Teste',...extra};}
+const payment=(code,version,amountCents,extra={})=>({action:'registrarPagamento',code,version,amountCents,method:'Pix',checked:true,...extra});
+test('cadastro e edição de cliente, duplicidade, telefone normalizado e acesso por perfil',async t=>{
+ const sql=db(t);
+ for(const who of [client,driver]){await assert.rejects(adminOverview(sql,who),e=>e.status===403);await assert.rejects(adminAction(sql,who,{action:'clienteSalvar'}),e=>e.status===403);}
+ const id=await customer(sql);
+ await assert.rejects(customer(sql,{phone:'+55 (31) 90000-0000'}),e=>e.status===409);
+ await assert.rejects(customer(sql,{phone:'abc'}));
+ await adminAction(sql,admin,{action:'clienteSalvar',id,version:0,name:'Cliente fictício',phone:'31900000000',email:'exemplo@example.test',address:'Rua fictícia'});
+ await assert.rejects(adminAction(sql,admin,{action:'clienteSalvar',id,version:0,name:'Cliente fictício',phone:'31900000000'}),e=>e.status===409);
+ const [c]=(await adminOverview(sql,admin)).customers;
+ assert.equal(c.phone,'5531900000000');assert.equal(c.version,1);assert.equal(c.address,'Rua fictícia');
+});
+test('pedido manual: cálculo no servidor, 60%, idempotência, isolamento e validação',async t=>{
+ const sql=db(t),id=await customer(sql),b=order(id);
+ const a=await adminAction(sql,admin,b,now);
+ assert.equal((await adminAction(sql,admin,b,now)).code,a.code);
+ for(const patch of [{items:[]},{deliveryCents:200},{discountCents:20000},{eventDate:'2035-02-30'},{items:[{name:'Bolo',quantity:1,unitCents:-1}]}])await assert.rejects(adminAction(sql,admin,order(id,patch),now));
+ await assert.rejects(adminAction(sql,admin,order(id,{items:[{name:'Outro',quantity:1,unitCents:9000}]}),now),e=>e.status===409);
+ const [row]=(await list(sql,admin)).orders;
+ assert.equal(row.total,9700);assert.equal(row.deposit,5820);assert.equal(row.stage,'analise');assert.equal(row.uid,null);assert.equal((await list(sql,client)).orders.length,0);
+ assert.equal((await adminOverview(sql,admin)).totals.balance,9700);
+});
+test('edição preserva histórico, exige versão e refaz revisão',async t=>{
+ const sql=db(t),id=await customer(sql),b=order(id);
+ const {code}=await adminAction(sql,admin,b,now);
+ await change(sql,admin,{code,version:0,action:'aprovar',checked:true});
+ const edit={...b,action:'pedidoEditar',code,version:1,items:[{name:'Bolo',quantity:1,unitCents:9000}]};
+ await adminAction(sql,admin,edit,now);
+ await assert.rejects(adminAction(sql,admin,edit,now),e=>e.status===409);
+ const [row]=(await list(sql,admin)).orders;
+ assert.equal(row.stage,'analise');assert.equal(row.total,8700);assert.equal(row.version,2);
+ const [revision]=await sql('SELECT * FROM order_revisions');
+ assert.equal(JSON.parse(revision.snapshot).total,9700);
+ assert.equal((await sql('SELECT * FROM history')).length,3);
+});
+test('pagamentos parciais, sinal e quitação; não permite exceder saldo ou cancelar pedido pago',async t=>{
+ const sql=db(t),id=await customer(sql),{code}=await adminAction(sql,admin,order(id),now);
+ await assert.rejects(adminAction(sql,admin,payment(code,0,100),now),e=>e.status===409);
+ await change(sql,admin,{code,version:0,action:'aprovar',checked:true});
+ const p=await adminAction(sql,admin,payment(code,1,2000),now);
+ assert.equal(p.stage,'entrada');
+ await assert.rejects(change(sql,admin,{code,version:2,action:'cancelar',note:'teste'}));
+ await assert.rejects(adminAction(sql,admin,payment(code,1,2000),now),e=>e.status===409);
+ await assert.rejects(adminAction(sql,admin,payment(code,2,10000),now));
+ await assert.rejects(adminAction(sql,admin,payment(code,2,1000,{checked:false}),now));
+ assert.equal((await adminAction(sql,admin,payment(code,2,3820),now)).stage,'confirmado');
+ await adminAction(sql,admin,payment(code,3,3880,{method:'Cartão'}),now);
+ const {totals,ledger}=await adminOverview(sql,admin);
+ assert.equal(totals.balance,0);assert.equal(totals.received,9700);
+ assert.equal(ledger.reduce((s,l)=>s+l.delta,0),9700);
+ assert.equal((await sql('SELECT * FROM notices')).length,0);
+});
+test('pedido confirmado exige conferência e não pode reduzir total abaixo do recebido ou elevar sinal acima dele',async t=>{
+ const sql=db(t),id=await customer(sql),b=order(id),{code}=await adminAction(sql,admin,b,now);
+ await change(sql,admin,{code,version:0,action:'aprovar',checked:true});
+ await adminAction(sql,admin,payment(code,1,5820),now);
+ const edit={...b,action:'pedidoEditar',code,version:2};
+ await assert.rejects(adminAction(sql,admin,edit,now));
+ for(const price of [2000,10000])await assert.rejects(adminAction(sql,admin,{...edit,checked:true,items:[{name:'Bolo',quantity:2,unitCents:price}]},now),e=>e.status===409);
+ await adminAction(sql,admin,{...edit,checked:true,items:[{name:'Bolo',quantity:2,unitCents:4800}]},now);
+ const [row]=(await list(sql,admin)).orders;assert.equal(row.paid,5820);assert.equal(row.stage,'confirmado');
+});

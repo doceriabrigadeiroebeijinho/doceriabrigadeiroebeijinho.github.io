@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import AdminTools from './AdminTools';
 
 const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const steps={analise:'Revisar pedido',entrada:'Aguardando sinal',confirmado:'Em produção',pronto:'Pronto',rota:'Em rota',concluido:'Concluído',ocorrencia:'Ocorrência',cancelado:'Cancelado'};
@@ -147,6 +148,7 @@ export default function Panel(){
       {role&&<>
         <div className="bb-head"><h1>{titles[role]}</h1>{!demo&&<button className="soft" onClick={load}>Atualizar</button>}</div>
         {role==='admin'&&data.handoffs?.map(h=><div key={h.contact} className="bb-alert">Piloto do WhatsApp em pausa · {h.reason} <button onClick={()=>run({action:'retomar',contact:h.contact})}>Retomar piloto</button></div>)}
+        {role==='admin'&&!demo&&<AdminTools orders={orders} onRefresh={load}/>}
         <div className="bb-filters"><input type="search" placeholder="Buscar pedido" aria-label="Buscar pedido" value={term} onChange={e=>setTerm(e.target.value)}/>
           <select aria-label="Etapa" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Todas as etapas ({orders.length})</option>
             {Object.entries(steps).map(([k,v])=><option key={k} value={k}>{v} ({orders.filter(o=>o.stage===k).length})</option>)}</select>

@@ -30,3 +30,4 @@
 .bb-hub label :is(input:not([type=checkbox]),select){display:block;width:100%;margin-top:4px}
 .bb-login button{margin:3px}
 @media(max-width:520px){.bb-hub .bb-card{padding:16px}.bb-hub .bb-bar span{display:none}.bb-hub .bb-filters select{width:100%}}
+.bb-hub .bb-admin-tools{margin:18px 0 26px}.bb-hub .bb-admin-tools h2{font-size:25px}.bb-hub .bb-admin-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:4px 14px}.bb-hub .bb-admin-form{border:1px solid #ecdfd5;border-radius:16px;padding:16px;margin:16px 0}.bb-hub .bb-admin-item,.bb-hub .bb-admin-line{border-bottom:1px solid #efe6de;padding:10px 0;align-items:center}.bb-hub .bb-admin-line{display:flex;gap:10px;flex-wrap:wrap}.bb-hub .bb-admin-line>div{flex:1;min-width:180px}
