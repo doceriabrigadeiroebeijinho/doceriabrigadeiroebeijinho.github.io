@@ -15,7 +15,8 @@ const payable=o=>['entrada','confirmado','pronto','rota','concluido','ocorrencia
 export default function AdminTools({orders,onRefresh}){
   const [tab,setTab]=useState('pedidos'),[info,setInfo]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[customer,setCustomer]=useState(blankCustomer),[order,setOrder]=useState(null),[payment,setPayment]=useState(null);
   async function load(){try{setInfo(await api());setError('');}catch(e){setError(e.message);}}
-  useEffect(()=>{void load()},[]);
+  const orderVersions=orders.map(o=>o.code+':'+o.version).join('|');
+  useEffect(()=>{void load()},[orderVersions]);
   async function save(input,after){
     if(busy)return;
     setBusy(true);setError('');setMessage('');
@@ -27,7 +28,7 @@ export default function AdminTools({orders,onRefresh}){
   function edit(o){
     const d=JSON.parse(o.details||'{}'),summary=d.summary||{};
     setOrder({...freshOrder(),code:o.code,version:o.version,stage:o.stage,customerId:d.customerId||'',eventDate:o.event_at.slice(0,10),eventTime:o.event_at.slice(11,16),service:o.service,address:o.address,
-      paymentMethod:['Pix','Cartão','Dinheiro','Outro'].find(x=>String(d.paymentMethod||'').startsWith(x))||'Não definido',personalization:Object.values(d.personalization||{}).filter(x=>typeof x==='string').join(' · '),
+      paymentMethod:['Pix','Cartão','Dinheiro','Outro'].find(x=>String(d.paymentMethod||'').startsWith(x))||'Não definido',personalization:d.personalization?.manual||'',
       discount:reais((summary.couponDiscountCents||0)+(summary.pixDiscountCents||0)),delivery:reais(summary.deliveryCents||0),reason:'',
       items:d.items?.length?d.items.map(i=>({name:i.name,variant:i.variant||'',quantity:i.quantity,unit:reais(Number.isSafeInteger(i.unitCents)?i.unitCents:(Number.isSafeInteger(i.totalCents)&&i.quantity>0&&i.totalCents%i.quantity===0?i.totalCents/i.quantity:undefined))})): [blankItem()]});
   }
@@ -56,7 +57,7 @@ export default function AdminTools({orders,onRefresh}){
       </form>
       <label>Buscar cliente<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
       <p>{customers.length} registros carregados (até 500). A associação com contas de acesso não é automática.</p>
-      {customers.filter(c=>[c.name,c.phone,c.email].join(' ').toLowerCase().includes(search.toLowerCase())).map(c=><div key={c.id} className="bb-admin-line"><div><b>{c.name}</b><p>{c.phone} · {c.email||'Sem e-mail'}</p></div><button type="button" className="soft" onClick={()=>setCustomer(c)}>Editar</button><button type="button" onClick={()=>{setOrder({...freshOrder(),customerId:c.id,address:c.address});setTab('pedidos')}}>Nova encomenda</button></div>)}
+      {customers.filter(c=>[c.name,c.phone,c.email].join(' ').toLowerCase().includes(search.toLowerCase())).map(c=><div key={c.id} className="bb-admin-line"><div><b>{c.name}</b><p>{c.phone} · {c.email||'Sem e-mail'} · {c.order_count||0} encomenda(s)</p></div><button type="button" className="soft" onClick={()=>setCustomer(c)}>Editar</button><button type="button" onClick={()=>{setOrder({...freshOrder(),customerId:c.id,address:c.address});setTab('pedidos')}}>Nova encomenda</button></div>)}
     </>}
     {info&&tab==='pedidos'&&<>
       <div className="bb-actions"><button type="button" disabled={busy} onClick={()=>setOrder(freshOrder())}>Cadastrar pedido manual</button><button className="soft" type="button" onClick={()=>setTab('clientes')}>Cadastrar cliente</button></div>
@@ -95,7 +96,7 @@ export default function AdminTools({orders,onRefresh}){
     </>}
     {info&&tab==='financeiro'&&<>
       <h2>Resumo de encomendas não canceladas</h2>
-      <div className="bb-admin-fields bb-money">{[['Total contratado',info.totals.total],['Recebido',info.totals.received],['Saldo a receber',info.totals.balance],['Sinais pendentes',info.totals.deposit_due]].map(([label,value])=><span key={label}>{label}<b>{money(value)}</b></span>)}</div>
+      <div className="bb-admin-fields bb-money">{[['Total de solicitações',info.totals.total],['Recebido',info.totals.received],['Saldo a receber',info.totals.balance],['Sinais pendentes',info.totals.deposit_due]].map(([label,value])=><span key={label}>{label}<b>{money(value)}</b></span>)}</div>
       <p>Inclui orçamentos em análise; não representa faturamento fiscal nem saldo bancário.</p>
       <label>Buscar pedido com saldo<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
       {orders.filter(o=>payable(o)&&[o.name,o.code].join(' ').toLowerCase().includes(search.toLowerCase())).map(o=><div key={o.code} className="bb-admin-line"><div><b>{o.name}</b><p>{o.code} · Saldo {money(o.total-o.paid)}</p></div><button type="button" onClick={()=>setPayment(o)}>Registrar pagamento</button></div>)}

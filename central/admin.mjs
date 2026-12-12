@@ -29,7 +29,7 @@ function clientData(b){
 export async function adminOverview(sql,user){
   adminOnly(user);
   const [customers,totals,ledger]=await Promise.all([
-    sql('SELECT * FROM customer_profiles ORDER BY name COLLATE NOCASE,id LIMIT 500'),
+    sql("SELECT c.*, (SELECT COUNT(*) FROM orders o WHERE json_extract(o.details,'$.customerId')=c.id) AS order_count FROM customer_profiles c ORDER BY c.name COLLATE NOCASE,c.id LIMIT 500"),
     sql("SELECT COUNT(*) AS count, COALESCE(SUM(total),0) AS total, COALESCE(SUM(paid),0) AS received, COALESCE(SUM(total-paid),0) AS balance, COALESCE(SUM(CASE WHEN deposit>paid THEN deposit-paid ELSE 0 END),0) AS deposit_due FROM orders WHERE stage!='cancelado'"),
     sql(`WITH movements AS (SELECT code,version,actor,note,created_at,paid,
       paid-LAG(paid,1,0) OVER(PARTITION BY code ORDER BY version) AS delta FROM history)
@@ -58,6 +58,7 @@ export async function adminAction(sql,user,b,now=Date.now()){
 
   if(b.action==='pedidoCriar'||b.action==='pedidoEditar'){
     const edit=b.action==='pedidoEditar';
+    if(edit&&!Number.isSafeInteger(b.version))fail('Atualize a lista.',409);
     const [old]=edit?await sql('SELECT * FROM orders WHERE code=? AND version=?',clean(b.code,100,true),b.version):[];
     if(edit&&(!Number.isSafeInteger(b.version)||!old))fail('Pedido alterado. Atualize a lista.',409);
     if(edit&&(!['analise','entrada','confirmado'].includes(old.stage)||old.driver))fail('Pedido em execução, concluído, cancelado ou com entregador atribuído: edição bloqueada.',409);
