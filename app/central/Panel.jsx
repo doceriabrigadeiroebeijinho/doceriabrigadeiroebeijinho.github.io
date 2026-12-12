@@ -38,9 +38,9 @@ function Login({run,busy}){
     run({action,...data});
   }}>
     <h1>{labels[action]}</h1>
-    <p>{action==='entrarEntregador'?'Use seu WhatsApp e a senha definida pela doceria.':'Acesso restrito à equipe de teste. Use o e-mail autorizado para esta prévia.'}</p>
+    <p>{action==='entrarEntregador'?'Use seu WhatsApp e o PIN de seis números definido pela doceria.':'Acesso restrito à equipe de teste. Use o e-mail autorizado para esta prévia.'}</p>
     {action==='entrarEntregador'?<label>WhatsApp com DDD<input key="phone" required name="phone" type="tel" autoComplete="username"/></label>:<label>E-mail<input key="email" required name="email" type="email" autoComplete="email"/></label>}
-    {action!=='recuperar'&&<label>Senha<input required minLength={action==='entrarEntregador'?12:8} name="password" type="password" autoComplete={['entrar','entrarEntregador'].includes(action)?'current-password':'new-password'}/></label>}
+    {action!=='recuperar'&&<label>{action==='entrarEntregador'?'PIN de 6 números':'Senha'}<input key={action==='entrarEntregador'?'pin':'password'} required minLength={action==='entrarEntregador'?6:8} maxLength={action==='entrarEntregador'?6:256} pattern={action==='entrarEntregador'?'[0-9]{6}':undefined} inputMode={action==='entrarEntregador'?'numeric':undefined} name="password" type="password" autoComplete={['entrar','entrarEntregador'].includes(action)?'current-password':'new-password'}/></label>}
     <button disabled={busy}>{labels[action]}</button>
     {Object.keys(labels).filter(k=>k!==action).map(k=><button type="button" className="soft" key={k} onClick={()=>set(k)}>{labels[k]}</button>)}
   </form>;

@@ -110,7 +110,7 @@ test('data relatada em dezembro de 2026 é futura e sábado válido no fuso de B
 
 test('entregador único: senha protegida, login por telefone, isolamento, atribuição automática e revogação',async t=>{
  const {auth,current}=await import('../central/auth.mjs');
- const sql=db(t),input={action:'entregadorConfigurar',name:'Entregador fictício',phone:'31900000000',password:'Senha-ficticia-123',checked:true};
+ const sql=db(t),input={action:'entregadorConfigurar',name:'Entregador fictício',phone:'31900000000',password:'038572',checked:true};
  await assert.rejects(adminAction(sql,client,input),e=>e.status===403);
  await assert.rejects(adminAction(sql,admin,{...input,password:'123'}));
  assert.equal((await adminOverview(sql,admin)).courier,null);
@@ -119,7 +119,7 @@ test('entregador único: senha protegida, login por telefone, isolamento, atribu
  assert.notEqual(secret.password_hash,input.password);assert.equal(secret.password_hash.length,128);
  assert.equal((await adminOverview(sql,admin)).courier.phone,'5531900000000');
  assert.equal('password_hash' in (await adminOverview(sql,admin)).courier,false);
- await assert.rejects(auth({action:'entrarEntregador',phone:input.phone,password:'senha-incorreta-123'},sql),e=>e.status===401);
+ await assert.rejects(auth({action:'entrarEntregador',phone:input.phone,password:'739201'},sql),e=>e.status===401);
  const login={action:'entrarEntregador',phone:input.phone,password:input.password};
  const {cookie}=await auth(login,sql);
  const req=new Request('https://shop.example',{headers:{cookie}});
@@ -136,7 +136,20 @@ test('entregador único: senha protegida, login por telefone, isolamento, atribu
  await assert.rejects(current(req,sql),e=>e.status===401);
  const next=await auth(login,sql);
  const req2=new Request('https://shop.example',{headers:{cookie:next.cookie}});
- await adminAction(sql,admin,{...input,password:'Nova-senha-ficticia-456'});
+ await adminAction(sql,admin,{...input,password:'604813'});
  await assert.rejects(current(req2,sql),e=>e.status===401);
  await assert.rejects(auth(login,sql),e=>e.status===401);
+});
+
+test('PIN de seis números: validação estrita, cinco tentativas e recuperação após expiração',async t=>{
+ const {auth}=await import('../central/auth.mjs');
+ const sql=db(t),input={action:'entregadorConfigurar',name:'Entregador fictício',phone:'31900000000',password:'073526',checked:true};
+ for(const password of ['12345','1234567','abcdef','12345a',' 123456',123456])await assert.rejects(adminAction(sql,admin,{...input,password}));
+ await adminAction(sql,admin,input);
+ const login={action:'entrarEntregador',phone:input.phone,password:input.password};
+ for(let i=0;i<5;i++)await assert.rejects(auth({...login,password:'999999'},sql),e=>e.status===401);
+ await assert.rejects(auth(login,sql),e=>e.status===429);
+ await sql('UPDATE attempts SET expires=unixepoch()-1');
+ assert.match((await auth(login,sql)).cookie,/HttpOnly; Secure; SameSite=Lax/);
+ assert.equal((await sql('SELECT COUNT(*) AS n FROM attempts'))[0].n,0);
 });

@@ -10,7 +10,7 @@ const normalize=v=>{
   return /^55[1-9]\d{9,10}$/.test(full)?full:'';
 };
 const secret=async(password,salt)=>Buffer.from(await derive(password,salt,64,{N:32768,r:8,p:1,maxmem:64*1024*1024}));
-const validPassword=p=>typeof p==='string'&&p.length>=12&&p.length<=128&&p.trim()===p;
+const validPassword=p=>typeof p==='string'&&/^\d{6}$/.test(p);
 const invalid=()=>fail('Número ou senha inválidos.',401);
 export const localCourierToken=t=>typeof t==='string'&&/^courier\.[a-f0-9]{64}$/.test(t);
 export function courierDefaults(){
@@ -22,7 +22,7 @@ export function courierDefaults(){
 export async function configureCourier(sql,user,b){
   if(user?.role!=='admin')fail('Acesso exclusivo da administração.',403);
   const name=typeof b.name==='string'?b.name.trim():'',phone=normalize(b.phone);
-  if(!name||name.length>120||!phone||!validPassword(b.password)||b.checked!==true)fail('Confira nome, WhatsApp, senha de 12 a 128 caracteres e confirmação.');
+  if(!name||name.length>120||!phone||!validPassword(b.password)||b.checked!==true)fail('Confira nome, WhatsApp, PIN de exatamente 6 números e confirmação.');
   const old=await localCourier(sql);
   if(old&&(old.phone!==phone||old.name!==name)){
     const [pending]=await sql("SELECT COUNT(*) AS n FROM orders WHERE driver=? AND stage NOT IN ('concluido','cancelado')",LOCAL_COURIER_UID);
@@ -37,10 +37,9 @@ export async function configureCourier(sql,user,b){
   return {uid:rows[0].uid};
 }
 export async function courierLogin(sql,phone,password){
-  const bucket=Math.floor(Date.now()/600000),key=digest('courier-login:'+bucket);
-  await sql('DELETE FROM attempts WHERE expires < unixepoch()');
-  const [rate]=await sql('INSERT INTO attempts(key,n,expires) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET n=n+1 RETURNING n',key,(bucket+1)*600);
-  if(rate.n>8)fail('Muitas tentativas. Aguarde dez minutos.',429);
+  const key=digest('courier-login-v2');
+  const [rate]=await sql('INSERT INTO attempts(key,n,expires) VALUES(?,1,unixepoch()+600) ON CONFLICT(key) DO UPDATE SET n=CASE WHEN expires<=unixepoch() THEN 1 ELSE MIN(n+1,6) END,expires=CASE WHEN expires<=unixepoch() THEN unixepoch()+600 ELSE expires END RETURNING n',key);
+  if(rate.n>5)fail('Muitas tentativas. Aguarde até dez minutos.',429);
   const profile=await localCourier(sql);
   if(!profile||!normalize(phone)||!validPassword(password))invalid();
   const [credential]=await sql("SELECT c.salt,c.password_hash,c.phone FROM courier_access c JOIN people p ON p.uid=c.uid WHERE c.uid=? AND p.role='entregador'",LOCAL_COURIER_UID);
@@ -50,6 +49,7 @@ export async function courierLogin(sql,phone,password){
   const token='courier.'+randomBytes(32).toString('hex');
   const rows=await sql("UPDATE courier_access SET session_hash=?,session_expires=unixepoch()+? WHERE uid=? AND password_hash=? AND salt=? AND EXISTS(SELECT 1 FROM people WHERE uid=courier_access.uid AND role='entregador') RETURNING uid",digest(token),sessionSeconds,LOCAL_COURIER_UID,credential.password_hash,credential.salt);
   if(!rows.length)invalid();
+  await sql('DELETE FROM attempts WHERE key=?',key);
   return {token,seconds:sessionSeconds};
 }
 export async function courierCurrent(sql,token){

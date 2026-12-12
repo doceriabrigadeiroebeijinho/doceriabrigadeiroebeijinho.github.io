@@ -52,15 +52,15 @@ export default function AdminTools({orders,onRefresh}){
     <nav className="bb-actions" aria-label="Módulos administrativos">{[['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} onClick={()=>{setTab(k);setSearch('')}}>{label}</button>)}</nav>
     {info&&tab==='entregadores'&&<>
       <h2>Entregador único</h2>
-      <p>O acesso é feito com WhatsApp e senha, sem SMS ou e-mail. As entregas sem atribuição são destinadas automaticamente ao entregador quando marcadas como prontas. Nenhuma mensagem é enviada automaticamente.</p>
+      <p>O acesso é feito com WhatsApp e PIN de 6 números, sem SMS ou e-mail. As entregas sem atribuição são destinadas automaticamente ao entregador quando marcadas como prontas. Nenhuma mensagem é enviada automaticamente.</p>
       <p>{info.courier?'Acesso configurado: '+info.courier.name:'Acesso ainda não configurado.'}</p>
       <form key={info.courier?.uid||'novo'} className="bb-admin-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget,f=new FormData(form);save({action:'entregadorConfigurar',name:f.get('name'),phone:f.get('phone'),password:f.get('password'),checked:f.has('checked')},()=>form.reset())}}>
         <div className="bb-admin-fields">
           <label>Nome<input name="name" required maxLength={120} defaultValue={info.courier?.name||info.courierDefaults?.name||''}/></label>
           <label>WhatsApp com DDD<input name="phone" type="tel" required maxLength={30} defaultValue={info.courier?.phone||info.courierDefaults?.phone||''}/></label>
-          <label>{info.courier?'Nova senha':'Definir senha'}<input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password"/></label>
+          <label>{info.courier?'Novo PIN':'Definir PIN'}<input name="password" type="password" inputMode="numeric" pattern="[0-9]{6}" required minLength={6} maxLength={6} autoComplete="new-password"/></label>
         </div>
-        <p>Use uma senha exclusiva de pelo menos 12 caracteres. Compartilhe-a em particular. Ao salvar, qualquer sessão anterior do entregador é encerrada.</p>
+        <p>Escolha 6 números aleatórios, evitando aniversários e sequências. Compartilhe o PIN em particular. Após cinco tentativas sem sucesso, o acesso fica temporariamente bloqueado. Ao salvar, qualquer sessão anterior do entregador é encerrada.</p>
         <label><input type="checkbox" name="checked" required/> Confirmo a autorização de acesso ao entregador.</label>
         <button disabled={busy}>{info.courier?'Atualizar acesso e senha':'Ativar acesso'}</button>
       </form>
