@@ -1,3 +1,4 @@
+import {sandbox} from "../../../central/store.mjs";
 import { NextResponse } from "next/server";
 
 type AppsScriptOrdersResponse = {
@@ -10,6 +11,7 @@ const APPS_SCRIPT_URL_PATTERN =
   /^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec\/?$/;
 
 export async function GET(request: Request) {
+  if(sandbox()) return NextResponse.json({success:false,error:"Acesse a central de testes.",orders:[]},{status:403});
   const requestUrl = new URL(request.url);
   const name = (requestUrl.searchParams.get("name") ?? "").trim();
   const phone = (requestUrl.searchParams.get("phone") ?? "").trim();

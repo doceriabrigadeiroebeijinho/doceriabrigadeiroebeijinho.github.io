@@ -1,6 +1,8 @@
+import {sandbox} from "../../../central/store.mjs";
 import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
+  if(sandbox()) return NextResponse.json({success:false,error:"Acesse a central de testes.",orders:[]},{status:403});
   try {
     const body = await request.json();
 

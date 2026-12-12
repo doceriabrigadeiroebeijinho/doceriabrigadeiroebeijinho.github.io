@@ -115,6 +115,7 @@ event.postData && event.postData.contents
 : "{}",
 );
 validateToken_(payload.token);
+if (payload.action === "reserve-whatsapp") return reserveWhatsApp_(payload.key);
 if (payload.action !== "new-order") {
 throw new Error("Ação inválida");
 }
@@ -938,4 +939,25 @@ summary,
 Logger.log(
 `PDF criado: ${arquivo.getUrl()}`,
 );
+}
+
+
+// Reserva atômica para mensagens recentes do piloto. Sem dados da conversa.
+function reserveWhatsApp_(key) {
+  if (typeof key !== "string" || !/^[a-f0-9]{64}$/.test(key)) throw new Error("Chave inválida");
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1500)) throw new Error("Reserva ocupada");
+  try {
+    const store = PropertiesService.getScriptProperties();
+    const now = Date.now();
+    const cache = JSON.parse(store.getProperty("WA_PILOT_RESERVATIONS") || "{}");
+    Object.keys(cache).forEach(k => { if (cache[k] <= now) delete cache[k]; });
+    if (cache[key]) return json_({ok: true, reserved: false});
+    if (Object.keys(cache).length >= 80) throw new Error("Limite de testes atingido");
+    cache[key] = now + 15 * 60 * 1000;
+    store.setProperty("WA_PILOT_RESERVATIONS", JSON.stringify(cache));
+    return json_({ok: true, reserved: true});
+  } finally {
+    lock.releaseLock();
+  }
 }

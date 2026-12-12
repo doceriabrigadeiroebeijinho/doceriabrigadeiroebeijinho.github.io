@@ -3,6 +3,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { COUPONS, cakeDecorationOptions, wrapperOptions } from "./catalogo/opcoes";
 import { Collection } from "./natal/Collection";
 import { ordersClosed, ORDERS_CLOSED_MESSAGE } from "./natal/deadline";
 import StorefrontIcon from "./components/StorefrontIcon";
@@ -25,62 +26,11 @@ const GOOGLE_REVIEWS_URL = `https://www.google.com/maps/search/?api=1&query=${en
   `Doceria Brigadeiro & Beijinho, ${ORIGIN}`,
 )}`;
 const GOOGLE_REVIEW_FORM_URL = "https://g.page/r/CXtaVH-2ywyGEAE/review";
-const COUPONS = {
-  FRETEGRATIS: 0,
-  DOCE5: 5,
-  DOCE10: 10,
-  PIMENTA5: 5,
-} as const;
 type CouponCode = keyof typeof COUPONS;
 type BalancePaymentMethod = "Pix" | "Cartão" | "Dinheiro";
 
 const sweetQuantityOptions = [25, 50, 75, 100, 125, 150, 175, 200];
 const cupcakeQuantityOptions = Array.from({ length: 10 }, (_, index) => (index + 1) * 12);
-
-type CakeDecorationOption = {
-  id: string;
-  label: string;
-  prices: Record<string, number>;
-  requires48h?: boolean;
-};
-
-const cakeDecorationOptions: CakeDecorationOption[] = [
-  {
-    id: "topo",
-    label: "Topo de bolo",
-    prices: { mini: 0, p: 0, m: 0, g: 0, gg: 0 },
-  },
-  {
-    id: "flores",
-    label: "Flores naturais",
-    prices: { mini: 10, p: 12, m: 15, g: 20, gg: 25 },
-    requires48h: true,
-  },
-  {
-    id: "papel-topo",
-    label: "Papel de arroz no topo do bolo",
-    prices: { mini: 10, p: 10, m: 10, g: 10, gg: 10 },
-    requires48h: true,
-  },
-  {
-    id: "papel-lateral",
-    label: "Papel de arroz na lateral do bolo",
-    prices: { mini: 15, p: 20, m: 30, g: 38, gg: 45 },
-    requires48h: true,
-  },
-  {
-    id: "frutas-topo",
-    label: "Frutas no topo do bolo",
-    prices: { mini: 10, p: 12, m: 18, g: 25, gg: 30 },
-    requires48h: true,
-  },
-  {
-    id: "avaliar",
-    label: "Outra decoração — sob avaliação",
-    prices: { mini: 0, p: 0, m: 0, g: 0, gg: 0 },
-    requires48h: true,
-  },
-];
 
 const complexSweetGroupIds = new Set([
   "doces-mais-especiais",
@@ -94,30 +44,7 @@ const cakeDecorationPrice = (optionId: string, size: string) => {
   return option?.prices[size] ?? 0;
 };
 
-const wrapperOptions = [
-  { label: "Branca — sem adicional", value: "Branca", fee: 0 },
-  { label: "Kraft + R$ 1,00", value: "Kraft", fee: 1 },
-  { label: "Chocolate + R$ 1,00", value: "Chocolate", fee: 1 },
-  { label: "Preto + R$ 1,00", value: "Preto", fee: 1 },
-  { label: "Azul Marinho + R$ 1,00", value: "Azul Marinho", fee: 1 },
-  { label: "Azul Royal + R$ 1,00", value: "Azul Royal", fee: 1 },
-  { label: "Azul Tiffany + R$ 1,00", value: "Azul Tiffany", fee: 1 },
-  { label: "Azul Bebê + R$ 1,00", value: "Azul Bebê", fee: 1 },
-  { label: "Verde Claro + R$ 1,00", value: "Verde Claro", fee: 1 },
-  { label: "Verde Escuro + R$ 1,00", value: "Verde Escuro", fee: 1 },
-  { label: "Marsala + R$ 1,00", value: "Marsala", fee: 1 },
-  { label: "Vermelho + R$ 1,00", value: "Vermelho", fee: 1 },
-  { label: "Pink + R$ 1,00", value: "Pink", fee: 1 },
-  { label: "Rosa Goiaba + R$ 1,00", value: "Rosa Goiaba", fee: 1 },
-  { label: "Rosa Bebê + R$ 1,00", value: "Rosa Bebê", fee: 1 },
-  { label: "Lilás + R$ 1,00", value: "Lilás", fee: 1 },
-  { label: "Roxo + R$ 1,00", value: "Roxo", fee: 1 },
-  { label: "Creme + R$ 1,00", value: "Creme", fee: 1 },
-  { label: "Pêssego + R$ 1,00", value: "Pêssego", fee: 1 },
-  { label: "Laranja + R$ 1,00", value: "Laranja", fee: 1 },
-  { label: "Amarelo + R$ 1,00", value: "Amarelo", fee: 1 },
-  { label: "Acetato + R$ 2,00", value: "Acetato", fee: 2 },
-];
+
 
 type CartType = "cake" | "sweet" | "bonbon" | "gift";
 
@@ -978,7 +905,9 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   const originMapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
     ORIGIN,
   )}`;
+  const preview = process.env.NEXT_PUBLIC_VERCEL_ENV === "preview" || process.env.NEXT_PUBLIC_CENTRAL_MODE === "teste";
   const openCustomerPortal = () => {
+    if(preview) { window.location.assign("/central"); return; }
     setCustomerPortalOpen(true);
     setCustomerError("");
     setCustomerOrders([]);
@@ -986,6 +915,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   useEffect(() => {
     const action = new URLSearchParams(window.location.search).get("abrir");
     if (action === "cliente") {
+      if(preview) { window.location.assign("/central"); return; }
       setCustomerPortalOpen(true);
       setCustomerError("");
       setCustomerOrders([]);
@@ -1377,7 +1307,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
           orderCode, name: customer.name.trim(), phone: customer.phone.trim(),
           eventDate: details.eventDate, eventTime: details.eventTime, service: delivery.service,
           address: delivery.service === "Entrega" ? formattedAddress : ORIGIN,
-          items: cart.map((item) => ({ name: item.name, variant: item.variant, type: item.type, quantity: item.qty, totalCents: Math.round(cartItemTotal(item) * 100) })),
+          items: cart.map((item) => ({ id: item.id, name: item.name, variant: item.variant, type: item.type, quantity: item.qty, totalCents: Math.round(cartItemTotal(item) * 100) })),
           totalCents: Math.round(total * 100),
           paymentMethod: `${paymentMethod} · restante: ${balancePaymentMethod}`,
           summary: {
@@ -2742,6 +2672,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                   <div className="step-title">
                     <span>Etapa 3</span>
                     <h3>Cadastro e recebimento</h3>
+                    {preview && <p>Ambiente de testes. Use apenas dados fictícios. <a href="/central" target="_blank" rel="noopener">Entre ou crie sua conta</a> em outra aba antes de concluir e depois volte aqui.</p>}
                   </div>
                   <div className="form-grid">
                     <label className="full-field">
@@ -3075,7 +3006,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                       <small>Sem desconto adicional de 3%</small>
                     </button>
                   </div>
-                  {paymentMethod === "Pix" && (
+                  {!preview && paymentMethod === "Pix" && (
                     <div className="selected-payment-details">
                       <span>
                         {regularSubtotal > 0
@@ -3217,7 +3148,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
               <div><span>Entrada prevista (60%)</span><strong>{formatMoney(lastSubmittedOrder.deposit)}</strong></div>
               {lastSubmittedOrder.balance > 0 && <div><span>Restante (40%)</span><strong>{formatMoney(lastSubmittedOrder.balance)}</strong></div>}
             </div>
-            {lastSubmittedOrder.paymentMethod === "Cartão" && (
+            {!preview && lastSubmittedOrder.paymentMethod === "Cartão" && (
               <div className="selected-payment-details card-selected">
                 <strong>Pedido registrado com sucesso!</strong>
                 <p>Agora você já pode realizar o pagamento da entrada de {formatMoney(lastSubmittedOrder.deposit)} pelo cartão.</p>
@@ -3229,7 +3160,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
             <div className="payment-notice-info">
               <strong>Próximos passos</strong>
               <p>
-                Nossa equipe entrará em contato pelo WhatsApp informado no cadastro para confirmar a disponibilidade da data e os detalhes do pedido. A encomenda será confirmada após a confirmação da data e o pagamento da entrada de 60%.
+                {preview ? "Simulação registrada. Não faça nenhum pagamento." : "Nossa equipe entrará em contato pelo WhatsApp informado no cadastro para confirmar a disponibilidade da data e os detalhes do pedido. A encomenda será confirmada após a confirmação da data e o pagamento da entrada de 60%."}
               </p>
             </div>
             <div>

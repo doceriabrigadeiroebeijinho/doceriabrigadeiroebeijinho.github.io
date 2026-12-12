@@ -1,0 +1,31 @@
+import {enabled,fail,query,list,change} from '../../../central/store.mjs';
+import {auth,current,sameSite} from '../../../central/auth.mjs';
+
+export const dynamic='force-dynamic';
+export const runtime='nodejs';
+const headers={'Cache-Control':'private, no-store'};
+async function handle(req: Request){
+  try {
+    if(!enabled()) return Response.json({disabled:true},{headers});
+    if(req.method==='POST'){
+      sameSite(req);
+      const raw=await req.text();
+      if(raw.length>4000) fail('Dados muito longos.');
+      const input=JSON.parse(raw);
+      if(['entrar','cadastrar','recuperar','sairConta'].includes(input.action)){
+        const result=await auth(input);
+        return Response.json({message:result.message||''},{headers:result.cookie?{...headers,'Set-Cookie':result.cookie}:headers});
+      }
+      const person=await current(req);
+      await change(query,person,input);
+      return Response.json({ok:true},{headers});
+    }
+    const person=await current(req);
+    return Response.json({person,...await list(query,person)},{headers});
+  }catch(e){
+    const err=e as Error & {status?:number};
+    return Response.json({error:err.status?err.message:'Serviço temporariamente indisponível.'},{status:err.status||503,headers});
+  }
+}
+export const GET=handle;
+export const POST=handle;

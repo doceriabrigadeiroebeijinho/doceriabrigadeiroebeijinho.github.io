@@ -1,3 +1,8 @@
+import {query,enabled} from "../../../central/store.mjs";
+import {current,sameSite} from "../../../central/auth.mjs";
+import {receive} from "../../../central/orders.mjs";
+import {GET as availability} from "../availability/route";
+import {sandbox} from "../../../central/store.mjs";
 import { ordersClosed, ORDERS_CLOSED_MESSAGE } from "../../natal/deadline";
 import { NextResponse } from "next/server";
 
@@ -564,6 +569,24 @@ async function createClickUpOrderTask(
 
 
 export async function POST(request: Request) {
+  if(sandbox()){
+    if(!enabled()) return NextResponse.json({success:false,error:"Prévia sem gravação. Acesse /central para simular pedidos."},{status:503});
+    try {
+      sameSite(request);
+      const user=await current(request);
+      const raw=await request.text();
+      if(raw.length>45000) return NextResponse.json({success:false,error:"Pedido muito longo."},{status:413});
+      const input=JSON.parse(raw);
+      const url=new URL(request.url);
+      url.searchParams.set("date",input.eventDate);
+      const agenda=await (await availability(new Request(url))).json();
+      const orderCode=await receive(query,user,input,agenda);
+      return NextResponse.json({success:true,orderCode});
+    } catch(e){
+      const err=e as Error & {status?:number};
+      return NextResponse.json({success:false,error:err.status?err.message:"Falha no pedido de teste."},{status:err.status||503});
+    }
+  }
   try {
     const body = (await request.json()) as OrderRequestBody;
     if (ordersClosed() && body.items?.some(item => item.name?.startsWith("Natal · "))) {

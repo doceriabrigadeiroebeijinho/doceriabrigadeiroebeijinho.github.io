@@ -1,0 +1,157 @@
+'use client';
+import {useEffect,useState} from 'react';
+
+const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const steps={analise:'Revisar pedido',entrada:'Aguardando sinal',confirmado:'Em produção',pronto:'Pronto',rota:'Em rota',concluido:'Concluído',ocorrencia:'Ocorrência',cancelado:'Cancelado'};
+const titles={cliente:'Meus pedidos',admin:'Encomendas',entregador:'Minhas entregas'};
+const dateLabel=iso=>iso.slice(8,10)+'/'+iso.slice(5,7)+' às '+iso.slice(11,16);
+const samples=[
+  ['Lívia M.','analise','Entrega','Bolo P','Massa branca · Brigadeiro com Ninho',18000,'Menos de 72 h — autorizar exceção'],
+  ['Rafaela S.','entrada','Retirada','50 brigadeiros','Forminha branca',8245,''],
+  ['Beatriz A.','pronto','Entrega','Bolo M','Chocolate · Ninho com Nutella',26800,''],
+  ['Camila R.','confirmado','Retirada','24 bem-casados','Doce de leite · com tag',18960,''],
+];
+function demoOrders(){
+  return samples.map(([name,stage,service,item,variant,total,review],i)=>{
+    const day=new Date();
+    day.setUTCDate(day.getUTCDate()+[1,5,1,3][i]);
+    return {name,stage,service,total,review,version:0,code:'DEMO-00'+(i+1),deposit:Math.round(total*.6),paid:i>=2?Math.round(total*.6):0,
+      event_at:day.toISOString().slice(0,10)+'T'+['10:00','13:00','08:30','15:00'][i]+':00-03:00',
+      address:service==='Entrega'?'Rua de Exemplo, '+(i+1)+'00 · Belo Horizonte':'',driver:i===2?'demo':'',
+      details:JSON.stringify({items:[{name:item,quantity:1,variant}]})};
+  }).sort((a,b)=>a.event_at.localeCompare(b.event_at));
+}
+async function api(data){
+  const response=await fetch('/api/central',data?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{cache:'no-store'});
+  const json=await response.json();
+  if(!response.ok) throw Object.assign(new Error(json.error||'Não foi possível atualizar.'),{status:response.status});
+  return json;
+}
+
+function Login({run,busy}){
+  const [action,set]=useState('entrar');
+  const labels={entrar:'Entrar',cadastrar:'Criar conta',recuperar:'Recuperar senha'};
+  return <form className="bb-login" onSubmit={event=>{
+    event.preventDefault();
+    const data=Object.fromEntries(new FormData(event.currentTarget));
+    run({action,...data});
+  }}>
+    <h1>{labels[action]}</h1>
+    <p>Ambiente de testes. Use apenas um e-mail de teste autorizado.</p>
+    <label>E-mail<input required name="email" type="email" autoComplete="email"/></label>
+    {action!=='recuperar'&&<label>Senha<input required minLength={8} name="password" type="password" autoComplete={action==='entrar'?'current-password':'new-password'}/></label>}
+    <button disabled={busy}>{labels[action]}</button>
+    {Object.keys(labels).filter(k=>k!==action).map(k=><button type="button" className="soft" key={k} onClick={()=>set(k)}>{labels[k]}</button>)}
+  </form>;
+}
+
+function Card({o,role,drivers,run,demo,busy}){
+  const admin=role==='admin', courier=role==='entregador', delivery=o.service==='Entrega';
+  const details=o.details?JSON.parse(o.details):{};
+  const [op,setOp]=useState('');
+  const send=(action,extra={})=>run({code:o.code,version:o.version,action,...extra});
+  const activeDriver=drivers.find(d=>d.uid===o.driver);
+  const confirm={aprovar:'Conferi a agenda, os itens, o frete e o valor. Autorizo a data, inclusive se faltarem menos de 72 h.',entrada:'Conferi o crédito na conta ou na operadora. O sinal foi recebido.',retirar:'O cliente retirou a encomenda.',entregar:'Entreguei a encomenda ao destinatário.',sair:'Retirei a encomenda e estou saindo para a entrega.'};
+  return <article className="bb-card">
+    <div className="bb-head"><strong>{dateLabel(o.event_at)}</strong><span data-stage={o.stage}>{steps[o.stage]}</span></div>
+    <h2>{role==="cliente"?o.service:o.name||o.service}</h2>
+    <small>{o.code}{o.name&&role!=='cliente'?' · '+o.service:''}</small>
+    {admin&&o.stage==='analise'&&<p className="bb-alert">{o.review}</p>}
+    {o.stage==='ocorrencia'&&admin&&<p className="bb-alert">{o.note}</p>}
+    {details.items?.map((it,i)=><div className="bb-item" key={i}><b>{it.quantity>1?it.quantity+' × ':''}{it.name}</b><p>{it.variant}</p></div>)}
+    {details.personalization&&<p>{Object.values(details.personalization).filter(x=>typeof x==='string').join(' · ')}</p>}
+    {o.address&&<p>{o.address}</p>}
+    {o.phone&&<p>{o.phone}</p>}
+    {courier&&!demo&&<a href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(o.address)} target="_blank" rel="noreferrer">Abrir no mapa ↗</a>}
+    {!courier&&<div className="bb-money"><span>Total <b>{money(o.total)}</b></span><span>{o.paid?'Recebido':'Sinal de 60%'} <b>{money(o.paid||o.deposit)}</b></span></div>}
+    {admin&&details.paymentMethod&&<p>{details.paymentMethod} · Frete {money(details.summary?.deliveryCents||0)}</p>}
+    {admin&&activeDriver&&<p>Entrega atribuída a {activeDriver.email}</p>}
+    {admin&&delivery&&['confirmado','pronto','ocorrencia'].includes(o.stage)&&<form onSubmit={e=>{
+      e.preventDefault();send('atribuir',{driver:new FormData(e.currentTarget).get('driver')});
+    }}><label>Entregador<select name="driver" required defaultValue={o.driver||''}><option value="">Selecione</option>{drivers.map(d=><option value={d.uid} key={d.uid}>{d.email}</option>)}</select></label>
+      <button disabled={busy||!drivers.length} className="soft">{o.driver?'Reatribuir':'Atribuir entrega'}</button></form>}
+    {!op&&<div className="bb-actions">
+      {admin&&o.stage==='analise'&&<button onClick={()=>setOp('aprovar')}>Revisar e autorizar</button>}
+      {admin&&o.stage==='entrada'&&<button onClick={()=>setOp('entrada')}>Conferir entrada</button>}
+      {admin&&o.stage==='confirmado'&&<button disabled={busy} onClick={()=>send('pronto')}>Marcar como pronto</button>}
+      {admin&&o.stage==='pronto'&&!delivery&&<button onClick={()=>setOp('retirar')}>Registrar retirada</button>}
+      {admin&&['analise','entrada'].includes(o.stage)&&<button className="soft" onClick={()=>setOp('cancelar')}>Cancelar pedido</button>}
+      {courier&&<><button onClick={()=>setOp(o.stage==='pronto'?'sair':'entregar')}>{o.stage==='pronto'?'Iniciar rota':'Confirmar entrega'}</button>
+        <button className="soft" onClick={()=>setOp('problema')}>Registrar problema</button></>}
+    </div>}
+    {op&&<form onSubmit={e=>{
+      e.preventDefault();
+      const fields=new FormData(e.currentTarget);
+      send(op,{note:fields.get('note')||'',checked:fields.has('checked'),paid:Math.round(Number(fields.get('paid'))*100)});
+    }}>
+      {op==='entrada'&&<label>Valor recebido em reais<input name="paid" type="number" step=".01" min={o.deposit/100} max={o.total/100} required defaultValue={o.deposit/100}/></label>}
+      {confirm[op]?<label><input name="checked" type="checkbox" required/> {confirm[op]}</label>:<label>Motivo<input required name="note" maxLength={300} pattern=".*\S.*"/></label>}
+      <div className="bb-actions"><button disabled={busy}>Confirmar</button><button type="button" className="soft" onClick={()=>setOp('')}>Voltar</button></div>
+    </form>}
+  </article>;
+}
+
+export default function Panel(){
+  const [data,setData]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[filter,setFilter]=useState(''),[term,setTerm]=useState('');
+  function reset(){
+    setData({demo:true,person:{role:'admin'},drivers:[{uid:'demo',email:'Entregador de teste'}],orders:demoOrders()});
+    setFilter('');setTerm('');setMessage('');
+  }
+  async function load(){
+    try {
+      const next=await api();
+      if(next.disabled) reset(); else setData(next);
+    } catch(e){
+      setData({});
+      if(e.status!==401) setMessage('Não foi possível carregar a central. Tente novamente.');
+    }
+  }
+  useEffect(()=>{void load()},[]);
+  const demo=data?.demo,role=data?.person?.role;
+  async function run(input){
+    if(busy) return;
+    setMessage('');
+    if(demo){
+      const stages={aprovar:'entrada',entrada:'confirmado',pronto:'pronto',retirar:'concluido',sair:'rota',entregar:'concluido',problema:'ocorrencia',cancelar:'cancelado'};
+      setData({...data,orders:data.orders.map(o=>o.code!==input.code?o:{...o,version:o.version+1,
+        stage:stages[input.action]||(o.stage==='ocorrencia'?'pronto':o.stage),driver:input.driver||o.driver,paid:input.paid||o.paid,note:input.note})});
+      setMessage('Simulação atualizada. Nenhum aviso foi enviado.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const result=await api(input);
+      if(result.message) setMessage(result.message);
+      else {setFilter('');setTerm('');await load();}
+    } catch(e) {
+      if(e.status===401) setData({});
+      setMessage(e.message);
+    } finally{setBusy(false);}
+  }
+  const orders=(data?.orders||[]).filter(o=>!demo||role==='admin'||(role==='cliente'&&o.code==='DEMO-002')||(role==='entregador'&&o.driver&&['pronto','rota'].includes(o.stage)));
+  const list=orders.filter(o=>(!filter||o.stage===filter)&&[o.name,o.code,o.event_at,o.phone].join(' ').toLowerCase().includes(term.trim().toLowerCase()));
+  return <main className="bb-hub">
+    <div className="bb-wrap">
+      <div className="bb-bar"><a href="/">Brigadeiro &amp; Beijinho</a><span>Central da doceria</span>
+        {role&&!demo&&<button onClick={()=>run({action:'sairConta'})}>Sair</button>}</div>
+      {!data&&<p>Carregando…</p>}
+      {demo&&<div className="bb-demo"><strong>Demonstração</strong> Dados fictícios. As alterações duram até recarregar a página.
+        <div className="bb-actions">{['admin','entregador','cliente'].map(k=><button className={role===k?'':'soft'} key={k} onClick={()=>{
+          setFilter('');setTerm('');setMessage('');setData({...data,person:{role:k}});
+        }}>{k==='admin'?'Doceria':k==='cliente'?'Cliente':'Entregador'}</button>)}<button className="soft" onClick={reset}>Reiniciar</button></div>
+      </div>}
+      {message&&<p role="status" className="bb-alert">{message}</p>}
+      {data&&!role&&<Login run={run} busy={busy}/>}
+      {role&&<>
+        <div className="bb-head"><h1>{titles[role]}</h1>{!demo&&<button className="soft" onClick={load}>Atualizar</button>}</div>
+        {role==='admin'&&data.handoffs?.map(h=><div key={h.contact} className="bb-alert">Piloto do WhatsApp em pausa · {h.reason} <button onClick={()=>run({action:'retomar',contact:h.contact})}>Retomar piloto</button></div>)}
+        <div className="bb-filters"><input type="search" placeholder="Buscar pedido" aria-label="Buscar pedido" value={term} onChange={e=>setTerm(e.target.value)}/>
+          <select aria-label="Etapa" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Todas as etapas ({orders.length})</option>
+            {Object.entries(steps).map(([k,v])=><option key={k} value={k}>{v} ({orders.filter(o=>o.stage===k).length})</option>)}</select>
+        </div>
+        {!list.length&&<p>Nenhum pedido para exibir.</p>}
+        <div className="bb-grid">{list.map(o=><Card key={role+o.code+o.version} o={o} role={role} run={run} busy={busy} drivers={data.drivers||[]} demo={demo}/>)}</div>
+      </>}
+    </div>
+  </main>;
+}
