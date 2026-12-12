@@ -98,7 +98,7 @@ test('ativação de entregador exige administrador e confirmação; bloqueia con
  await change(sql,admin,{code,version:3,action:'atribuir',driver:'d'});
  assert.equal((await adminAction(sql,admin,remove)).role,'cliente');
  assert.ok(!(await list(sql,admin)).drivers.some(d=>d.uid==='new'));
- await sql('UPDATE orders SET uid=? WHERE code=?','c',code);
+ await sql('UPDATE orders SET uid=?,version=version+1 WHERE code=?','c',code);
  await assert.rejects(adminAction(sql,admin,{...activate,uid:'c'}),e=>e.status===409);
 });
 test('data relatada em dezembro de 2026 é futura e sábado válido no fuso de Brasília',async t=>{
