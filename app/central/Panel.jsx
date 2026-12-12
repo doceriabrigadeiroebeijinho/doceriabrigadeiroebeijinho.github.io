@@ -31,16 +31,16 @@ async function api(data){
 
 function Login({run,busy}){
   const [action,set]=useState('entrar');
-  const labels={entrar:'Entrar',cadastrar:'Criar conta',recuperar:'Recuperar senha'};
+  const labels={entrar:'Entrar',entrarEntregador:'Entrar como entregador',cadastrar:'Criar conta',recuperar:'Recuperar senha'};
   return <form className="bb-login" onSubmit={event=>{
     event.preventDefault();
     const data=Object.fromEntries(new FormData(event.currentTarget));
     run({action,...data});
   }}>
     <h1>{labels[action]}</h1>
-    <p>Acesso restrito à equipe de teste. Use o e-mail autorizado para esta prévia.</p>
-    <label>E-mail<input required name="email" type="email" autoComplete="email"/></label>
-    {action!=='recuperar'&&<label>Senha<input required minLength={8} name="password" type="password" autoComplete={action==='entrar'?'current-password':'new-password'}/></label>}
+    <p>{action==='entrarEntregador'?'Use seu WhatsApp e a senha definida pela doceria.':'Acesso restrito à equipe de teste. Use o e-mail autorizado para esta prévia.'}</p>
+    {action==='entrarEntregador'?<label>WhatsApp com DDD<input key="phone" required name="phone" type="tel" autoComplete="username"/></label>:<label>E-mail<input key="email" required name="email" type="email" autoComplete="email"/></label>}
+    {action!=='recuperar'&&<label>Senha<input required minLength={action==='entrarEntregador'?12:8} name="password" type="password" autoComplete={['entrar','entrarEntregador'].includes(action)?'current-password':'new-password'}/></label>}
     <button disabled={busy}>{labels[action]}</button>
     {Object.keys(labels).filter(k=>k!==action).map(k=><button type="button" className="soft" key={k} onClick={()=>set(k)}>{labels[k]}</button>)}
   </form>;
@@ -67,11 +67,12 @@ function Card({o,role,drivers,run,demo,busy}){
     {courier&&!demo&&<a href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(o.address)} target="_blank" rel="noreferrer">Abrir no mapa ↗</a>}
     {!courier&&<div className="bb-money"><span>Total <b>{money(o.total)}</b></span><span>{o.paid?'Recebido':'Sinal de 60%'} <b>{money(o.paid||o.deposit)}</b></span></div>}
     {admin&&details.paymentMethod&&<p>{details.paymentMethod} · Frete {money(details.summary?.deliveryCents||0)}</p>}
-    {admin&&activeDriver&&<p>Entrega atribuída a {activeDriver.email}</p>}
+    {admin&&activeDriver&&<p>Entrega atribuída a {activeDriver.name||activeDriver.email}</p>}
     {admin&&delivery&&['confirmado','pronto','ocorrencia'].includes(o.stage)&&<form onSubmit={e=>{
       e.preventDefault();send('atribuir',{driver:new FormData(e.currentTarget).get('driver')});
-    }}><label>Entregador<select name="driver" required defaultValue={o.driver||''}><option value="">Selecione</option>{drivers.map(d=><option value={d.uid} key={d.uid}>{d.email}</option>)}</select></label>
+    }}><label>Entregador<select name="driver" required defaultValue={o.driver||''}><option value="">Selecione</option>{drivers.map(d=><option value={d.uid} key={d.uid}>{d.name||d.email}</option>)}</select></label>
       <button disabled={busy||!drivers.length} className="soft">{o.driver?'Reatribuir':'Atribuir entrega'}</button></form>}
+    {admin&&activeDriver?.phone&&['pronto','rota'].includes(o.stage)&&<a href={'https://wa.me/'+activeDriver.phone+'?text='+encodeURIComponent('Olá, '+activeDriver.name+'! Confira a encomenda '+o.code+' na central de entregas: '+window.location.origin+'/central')} target="_blank" rel="noreferrer">Compartilhar acesso pelo WhatsApp ↗</a>}
     {!op&&<div className="bb-actions">
       {admin&&o.stage==='analise'&&<button onClick={()=>setOp('aprovar')}>Revisar e autorizar</button>}
       {admin&&o.stage==='entrada'&&<button onClick={()=>setOp('entrada')}>Conferir entrada</button>}

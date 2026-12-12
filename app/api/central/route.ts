@@ -12,8 +12,8 @@ async function handle(req: Request){
       const raw=await req.text();
       if(raw.length>4000) fail('Dados muito longos.');
       const input=JSON.parse(raw);
-      if(['entrar','cadastrar','recuperar','sairConta'].includes(input.action)){
-        const result=await auth(input);
+      if(['entrar','cadastrar','recuperar','sairConta','entrarEntregador'].includes(input.action)){
+        const result=await auth(input,query,req);
         return Response.json({message:result.message||''},{headers:result.cookie?{...headers,'Set-Cookie':result.cookie}:headers});
       }
       const person=await current(req);

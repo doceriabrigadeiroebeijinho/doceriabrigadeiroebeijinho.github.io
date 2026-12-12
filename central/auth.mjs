@@ -1,8 +1,10 @@
-import {digest,fail,query} from './store.mjs';
+import {digest,fail,query,LOCAL_COURIER_UID} from './store.mjs';
+import {localCourierToken,courierCurrent,courierLogin,courierLogout} from './courier.mjs';
 
 const cookie='__Host-doceria';
 const sessionCookie=(value,seconds)=>cookie+'='+value+'; Path=/; Max-Age='+seconds+'; HttpOnly; Secure; SameSite=Lax';
 const cleanEmail=email=>String(email||'').trim().toLowerCase();
+const readToken=req=>(req.headers.get('cookie')||'').split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1);
 
 export function requireInvitation(email){
   if(process.env.CENTRAL_MODE!=='teste') return;
@@ -30,19 +32,27 @@ async function firebase(method,body){
 }
 
 export async function current(req,sql=query){
-  const token=(req.headers.get('cookie')||'').split(/;\s*/).find(x=>x.startsWith(cookie+'='))?.slice(cookie.length+1);
+  const token=readToken(req);
+  if(localCourierToken(token))return courierCurrent(sql,token);
   if(!token) fail('Entre com seu e-mail e senha.',401);
   const [user]=(await firebase('lookup',{idToken:token})).users||[];
-  if(!user?.emailVerified || user.disabled || !user.localId) fail('Verifique seu e-mail.',401);
+  if(!user?.emailVerified || user.disabled || !user.localId || user.localId===LOCAL_COURIER_UID) fail('Verifique seu e-mail.',401);
   requireInvitation(user.email);
   const [person]=await sql('SELECT uid,email,role FROM people WHERE uid=?',user.localId);
   if(!person || person.email!==cleanEmail(user.email)) fail('Entre novamente.',401);
   return person;
 }
 
-export async function auth(input,sql=query){
+export async function auth(input,sql=query,req){
   const {action,password}=input;
-  if(action==='sairConta') return {cookie:sessionCookie('',0)};
+  if(action==='sairConta'){
+    if(req)await courierLogout(sql,readToken(req));
+    return {cookie:sessionCookie('',0)};
+  }
+  if(action==='entrarEntregador'){
+    const {token,seconds}=await courierLogin(sql,input.phone,password);
+    return {cookie:sessionCookie(token,seconds)};
+  }
   const email=cleanEmail(input.email);
   if(email.length>254 || !/^\S+@\S+\.\S+$/.test(email)) fail('Confira o e-mail.');
   requireInvitation(email);
@@ -66,7 +76,7 @@ export async function auth(input,sql=query){
   }
   if(!idToken) fail('Entre novamente.',401);
   const [user]=(await firebase('lookup',{idToken})).users||[];
-  if(!user?.localId || user.disabled || cleanEmail(user.email)!==email) fail('Entre novamente.',401);
+  if(!user?.localId || user.localId===LOCAL_COURIER_UID || user.disabled || cleanEmail(user.email)!==email) fail('Entre novamente.',401);
   if(!user.emailVerified) {
     await firebase('sendOobCode',{requestType:'VERIFY_EMAIL',idToken});
     return {message:'Confirme o link enviado por e-mail e entre novamente.'};

@@ -1,5 +1,6 @@
 import {randomUUID} from 'node:crypto';
-import {fail,digest} from './store.mjs';
+import {fail,digest,localCourier,LOCAL_COURIER_UID} from './store.mjs';
+import {configureCourier,courierDefaults} from './courier.mjs';
 import {appointment} from './orders.mjs';
 import {requireInvitation} from './auth.mjs';
 
@@ -37,17 +38,18 @@ export async function adminOverview(sql,user){
       SELECT * FROM movements WHERE delta!=0 ORDER BY created_at DESC,code,version DESC LIMIT 100`),
     sql("SELECT p.uid,p.email,p.role,(SELECT COUNT(*) FROM orders o WHERE o.uid=p.uid) AS customer_orders,(SELECT COUNT(*) FROM orders o WHERE o.driver=p.uid AND o.stage NOT IN ('concluido','cancelado')) AS active_deliveries FROM people p WHERE p.role IN ('cliente','entregador') ORDER BY p.email LIMIT 500")
   ]);
-  return {customers,totals:totals[0],ledger,accounts};
+  return {customers,totals:totals[0],ledger,accounts:accounts.filter(a=>a.uid!==LOCAL_COURIER_UID),courier:await localCourier(sql),courierDefaults:courierDefaults()};
 }
 
 export async function adminAction(sql,user,b,now=Date.now()){
   adminOnly(user);
+  if(b.action==='entregadorConfigurar')return configureCourier(sql,user,b);
   if(b.action==='entregadorAcesso'){
     const uid=clean(b.uid,128,true);
     if(b.checked!==true||!['ativar','desativar'].includes(b.operation))fail('Confirme a alteração de acesso.');
     const [account]=await sql('SELECT uid,email,role FROM people WHERE uid=?',uid);
     const activate=b.operation==='ativar';
-    if(!account||account.role!==(activate?'cliente':'entregador')||uid===user.uid)fail('Conta indisponível para esta alteração.',409);
+    if(!account||account.role!==(activate?'cliente':'entregador')||uid===user.uid||uid===LOCAL_COURIER_UID)fail('Conta indisponível para esta alteração.',409);
     if(activate)requireInvitation(account.email);
     const rows=await sql(activate
       ?"UPDATE people SET role='entregador' WHERE uid=? AND role='cliente' AND NOT EXISTS(SELECT 1 FROM orders WHERE uid=people.uid) RETURNING uid"

@@ -23,10 +23,18 @@ export async function query(sql, ...params) {
   return data.result[0].results;
 }
 
+export const LOCAL_COURIER_UID='courier-local-v1';
+export async function localCourier(sql){
+  const [table]=await sql("SELECT name FROM sqlite_master WHERE type='table' AND name='courier_access'");
+  if(!table)return null;
+  const [profile]=await sql("SELECT c.uid,c.name,c.phone FROM courier_access c JOIN people p ON p.uid=c.uid WHERE c.uid=? AND p.role='entregador'",LOCAL_COURIER_UID);
+  return profile||null;
+}
 export async function list(sql,user) {
   if(user.role==='admin') {
     const orders=await sql('SELECT * FROM orders ORDER BY event_at,code LIMIT 500');
-    const drivers=await sql("SELECT uid,email FROM people WHERE role='entregador' ORDER BY email");
+    const profile=await localCourier(sql);
+    const drivers=(await sql("SELECT uid,email FROM people WHERE role='entregador' ORDER BY email")).filter(d=>d.uid!==LOCAL_COURIER_UID||profile).map(d=>d.uid===LOCAL_COURIER_UID?{...d,name:profile.name,phone:profile.phone}:d);
     const handoffs=await sql('SELECT * FROM handoffs ORDER BY created_at');
     return {orders,drivers,handoffs};
   }
@@ -54,10 +62,13 @@ export async function change(sql,user,input) {
   } else if(admin && action==='entrada' && stage==='entrada' && input.checked===true
     && Number.isSafeInteger(input.paid) && input.paid>=row.deposit && input.paid<=row.total) {
     stage='confirmado'; paid=input.paid;
-  } else if(admin && action==='pronto' && stage==='confirmado') stage='pronto';
+  } else if(admin && action==='pronto' && stage==='confirmado'){
+    stage='pronto';
+    if(row.service==='Entrega'&&!driver){const profile=await localCourier(sql);if(profile)driver=profile.uid;}
+  }
   else if(admin && action==='atribuir' && row.service==='Entrega' && ['confirmado','pronto','ocorrencia'].includes(stage)) {
     const [person]=await sql("SELECT uid FROM people WHERE role='entregador' AND uid=?",input.driver);
-    if(!person || (person.uid===driver && stage!=='ocorrencia')) fail('Confira o entregador.');
+    if(!person || (person.uid===LOCAL_COURIER_UID&&!await localCourier(sql)) || (person.uid===driver && stage!=='ocorrencia')) fail('Confira o entregador.');
     driver=person.uid;
     if(stage==='ocorrencia') stage='pronto';
   } else if(admin && action==='retirar' && stage==='pronto' && row.service==='Retirada') stage='concluido';
@@ -68,7 +79,7 @@ export async function change(sql,user,input) {
     else if(action==='problema' && note && ['pronto','rota'].includes(stage)) stage='ocorrencia';
     else fail('Mudança indisponível.',409);
   } else fail('Verifique os dados e a etapa atual.',409);
-  const guard=action==='atribuir'?" AND EXISTS(SELECT 1 FROM people WHERE uid=? AND role='entregador')":'';
+  const guard=(action==='atribuir'||(driver&&driver!==row.driver))?" AND EXISTS(SELECT 1 FROM people WHERE uid=? AND role='entregador')":'';
   const changed=await sql('UPDATE orders SET stage=?,driver=?,paid=?,actor=?,note=?,version=version+1 WHERE code=? AND version=?'+guard+' RETURNING code',
     stage,driver,paid,user.uid,note,code,version,...(guard?[driver]:[]));
   if(!changed.length) fail('Outra pessoa atualizou o pedido.',409);

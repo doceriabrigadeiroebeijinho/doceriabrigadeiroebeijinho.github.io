@@ -107,3 +107,36 @@ test('data relatada em dezembro de 2026 é futura e sábado válido no fuso de B
  assert.equal((await sql('SELECT event_at FROM orders WHERE code=?',code))[0].event_at,'2026-12-19T10:00:00-03:00');
  await assert.rejects(adminAction(sql,admin,order(id,{eventDate:'2026-12-11',eventTime:'10:00'}),clock),/11\/12\/2026.*Data e hora do servidor/);
 });
+
+test('entregador único: senha protegida, login por telefone, isolamento, atribuição automática e revogação',async t=>{
+ const {auth,current}=await import('../central/auth.mjs');
+ const sql=db(t),input={action:'entregadorConfigurar',name:'Entregador fictício',phone:'31900000000',password:'Senha-ficticia-123',checked:true};
+ await assert.rejects(adminAction(sql,client,input),e=>e.status===403);
+ await assert.rejects(adminAction(sql,admin,{...input,password:'123'}));
+ assert.equal((await adminOverview(sql,admin)).courier,null);
+ const {uid}=await adminAction(sql,admin,input);
+ const [secret]=await sql('SELECT * FROM courier_access');
+ assert.notEqual(secret.password_hash,input.password);assert.equal(secret.password_hash.length,128);
+ assert.equal((await adminOverview(sql,admin)).courier.phone,'5531900000000');
+ assert.equal('password_hash' in (await adminOverview(sql,admin)).courier,false);
+ await assert.rejects(auth({action:'entrarEntregador',phone:input.phone,password:'senha-incorreta-123'},sql),e=>e.status===401);
+ const login={action:'entrarEntregador',phone:input.phone,password:input.password};
+ const {cookie}=await auth(login,sql);
+ const req=new Request('https://shop.example',{headers:{cookie}});
+ const who=await current(req,sql);assert.equal(who.role,'entregador');assert.equal(who.uid,uid);
+ await assert.rejects(adminOverview(sql,who),e=>e.status===403);
+ const id=await customer(sql),{code}=await adminAction(sql,admin,order(id,{service:'Entrega',address:'Rua Teste',deliveryCents:1000}),now);
+ await change(sql,admin,{code,version:0,action:'aprovar',checked:true});
+ await adminAction(sql,admin,payment(code,1,6420),now);
+ await change(sql,admin,{code,version:2,action:'pronto'});
+ const [delivery]=(await list(sql,who)).orders;
+ assert.equal(delivery.code,code);assert.equal(delivery.balance_due,4280);assert.equal('details' in delivery,false);
+ await assert.rejects(adminAction(sql,admin,{...input,name:'Outra pessoa'}),e=>e.status===409);
+ await auth({action:'sairConta'},sql,req);
+ await assert.rejects(current(req,sql),e=>e.status===401);
+ const next=await auth(login,sql);
+ const req2=new Request('https://shop.example',{headers:{cookie:next.cookie}});
+ await adminAction(sql,admin,{...input,password:'Nova-senha-ficticia-456'});
+ await assert.rejects(current(req2,sql),e=>e.status===401);
+ await assert.rejects(auth(login,sql),e=>e.status===401);
+});

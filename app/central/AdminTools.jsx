@@ -14,7 +14,7 @@ const freshOrder=()=>({requestId:globalThis.crypto.randomUUID(),customerId:'',ev
 const editable=o=>['analise','entrada','confirmado'].includes(o.stage)&&!o.driver&&(o.stage==='confirmado'||!o.paid);
 const payable=o=>['entrada','confirmado','pronto','rota','concluido','ocorrencia'].includes(o.stage)&&o.paid<o.total;
 export default function AdminTools({orders,onRefresh}){
-  const [tab,setTab]=useState('pedidos'),[info,setInfo]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[customer,setCustomer]=useState(blankCustomer),[order,setOrder]=useState(null),[payment,setPayment]=useState(null),[driverAccess,setDriverAccess]=useState(null);
+  const [tab,setTab]=useState('pedidos'),[info,setInfo]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[customer,setCustomer]=useState(blankCustomer),[order,setOrder]=useState(null),[payment,setPayment]=useState(null);
   async function load(){try{setInfo(await api());setError('');}catch(e){setError(e.message);}}
   const orderVersions=orders.map(o=>o.code+':'+o.version).join('|');
   useEffect(()=>{void load()},[orderVersions]);
@@ -51,16 +51,20 @@ export default function AdminTools({orders,onRefresh}){
     {error&&<p role="alert" className="bb-alert">{error}</p>}{message&&<p role="status">{message}</p>}
     <nav className="bb-actions" aria-label="Módulos administrativos">{[['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} onClick={()=>{setTab(k);setSearch('')}}>{label}</button>)}</nav>
     {info&&tab==='entregadores'&&<>
-      <h2>Entregadores e acesso</h2>
-      <p>Use uma conta exclusiva por entregador. Na homologação, o e-mail precisa estar autorizado nas configurações de teste. Depois de criar a conta, verificar o e-mail e entrar na central, ela aparece nesta lista. Nenhum convite ou WhatsApp é enviado por esta tela.</p>
-      <label>Buscar conta por e-mail<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-      {(info.accounts||[]).filter(a=>a.email.includes(search.trim().toLowerCase())).map(a=><div key={a.uid} className="bb-admin-line"><div><b>{a.email}</b><p>{a.role==='entregador'?'Entregador ativo · '+a.active_deliveries+' entrega(s) em aberto':a.customer_orders?'Conta vinculada a encomendas de cliente':'Conta verificada, sem acesso a entregas'}</p></div><button type="button" className="soft" disabled={busy||(a.role==='entregador'?a.active_deliveries>0:a.customer_orders>0)} onClick={()=>setDriverAccess(a)}>{a.role==='entregador'?'Remover acesso':'Autorizar entregador'}</button></div>)}
-      {!info.accounts?.length&&<p>Nenhuma outra conta verificada. Primeiro autorize um e-mail de teste e solicite que a pessoa entre na central.</p>}
-      {driverAccess&&<form className="bb-admin-form" key={driverAccess.uid} onSubmit={e=>{e.preventDefault();save({action:'entregadorAcesso',uid:driverAccess.uid,operation:driverAccess.role==='entregador'?'desativar':'ativar',checked:new FormData(e.currentTarget).has('checked')},()=>setDriverAccess(null))}}>
-        <h3>{driverAccess.role==='entregador'?'Remover acesso a entregas':'Autorizar acesso a entregas'}</h3><p>{driverAccess.email}</p>
-        <label><input type="checkbox" name="checked" required/> Conferi a identidade e confirmo a alteração de acesso.</label>
-        <div className="bb-actions"><button disabled={busy}>Confirmar alteração</button><button type="button" className="soft" onClick={()=>setDriverAccess(null)}>Cancelar</button></div>
-      </form>}
+      <h2>Entregador único</h2>
+      <p>O acesso é feito com WhatsApp e senha, sem SMS ou e-mail. As entregas sem atribuição são destinadas automaticamente ao entregador quando marcadas como prontas. Nenhuma mensagem é enviada automaticamente.</p>
+      <p>{info.courier?'Acesso configurado: '+info.courier.name:'Acesso ainda não configurado.'}</p>
+      <form key={info.courier?.uid||'novo'} className="bb-admin-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget,f=new FormData(form);save({action:'entregadorConfigurar',name:f.get('name'),phone:f.get('phone'),password:f.get('password'),checked:f.has('checked')},()=>form.reset())}}>
+        <div className="bb-admin-fields">
+          <label>Nome<input name="name" required maxLength={120} defaultValue={info.courier?.name||info.courierDefaults?.name||''}/></label>
+          <label>WhatsApp com DDD<input name="phone" type="tel" required maxLength={30} defaultValue={info.courier?.phone||info.courierDefaults?.phone||''}/></label>
+          <label>{info.courier?'Nova senha':'Definir senha'}<input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password"/></label>
+        </div>
+        <p>Use uma senha exclusiva de pelo menos 12 caracteres. Compartilhe-a em particular. Ao salvar, qualquer sessão anterior do entregador é encerrada.</p>
+        <label><input type="checkbox" name="checked" required/> Confirmo a autorização de acesso ao entregador.</label>
+        <button disabled={busy}>{info.courier?'Atualizar acesso e senha':'Ativar acesso'}</button>
+      </form>
+      {info.courier&&<p>Para entrar, abra esta central e selecione “Entrar como entregador”.</p>}
     </>}
     {info&&tab==='clientes'&&<>
       <h2>{customer.id?'Editar cadastro':'Cadastrar cliente'}</h2>
