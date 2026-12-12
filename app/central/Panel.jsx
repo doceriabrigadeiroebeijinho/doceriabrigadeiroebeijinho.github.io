@@ -5,7 +5,7 @@ import AdminTools from './AdminTools';
 const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const steps={analise:'Revisar pedido',entrada:'Aguardando sinal',confirmado:'Em produção',pronto:'Pronto',rota:'Em rota',concluido:'Concluído',ocorrencia:'Ocorrência',cancelado:'Cancelado'};
 const titles={cliente:'Meus pedidos',admin:'Encomendas',entregador:'Minhas entregas'};
-const dateLabel=iso=>iso.slice(8,10)+'/'+iso.slice(5,7)+' às '+iso.slice(11,16);
+const dateLabel=iso=>iso.slice(8,10)+'/'+iso.slice(5,7)+'/'+iso.slice(0,4)+' às '+iso.slice(11,16);
 const samples=[
   ['Lívia M.','analise','Entrega','Bolo P','Massa branca · Brigadeiro com Ninho',18000,'Menos de 72 h — autorizar exceção'],
   ['Rafaela S.','entrada','Retirada','50 brigadeiros','Forminha branca',8245,''],
@@ -63,6 +63,7 @@ function Card({o,role,drivers,run,demo,busy}){
     {details.personalization&&<p>{Object.values(details.personalization).filter(x=>typeof x==='string').join(' · ')}</p>}
     {o.address&&<p>{o.address}</p>}
     {o.phone&&<p>{o.phone}</p>}
+    {courier&&!demo&&Number.isSafeInteger(o.balance_due)&&<p><b>Saldo pendente: {money(o.balance_due)}</b>{o.balance_due>0&&' · Confirme com a doceria antes de cobrar.'}</p>}
     {courier&&!demo&&<a href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(o.address)} target="_blank" rel="noreferrer">Abrir no mapa ↗</a>}
     {!courier&&<div className="bb-money"><span>Total <b>{money(o.total)}</b></span><span>{o.paid?'Recebido':'Sinal de 60%'} <b>{money(o.paid||o.deposit)}</b></span></div>}
     {admin&&details.paymentMethod&&<p>{details.paymentMethod} · Frete {money(details.summary?.deliveryCents||0)}</p>}

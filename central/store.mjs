@@ -31,7 +31,7 @@ export async function list(sql,user) {
     return {orders,drivers,handoffs};
   }
   if(user.role==='entregador') return {orders:await sql(
-    "SELECT code,name,phone,event_at,address,service,stage,version FROM orders WHERE driver=? AND service='Entrega' AND stage IN ('pronto','rota') ORDER BY event_at",user.uid)};
+    "SELECT code,name,phone,event_at,address,service,stage,version,total-paid AS balance_due FROM orders WHERE driver=? AND service='Entrega' AND stage IN ('pronto','rota') ORDER BY event_at",user.uid)};
   return {orders:await sql('SELECT code,event_at,service,stage,total,deposit,paid,details,address FROM orders WHERE uid=? ORDER BY event_at DESC',user.uid)};
 }
 
@@ -63,13 +63,14 @@ export async function change(sql,user,input) {
   } else if(admin && action==='retirar' && stage==='pronto' && row.service==='Retirada') stage='concluido';
   else if(admin && action==='cancelar' && ['analise','entrada'].includes(stage) && note && paid===0) stage='cancelado';
   else if(!admin && row.service==='Entrega' && driver===user.uid) {
-    if(action==='sair' && stage==='pronto') stage='rota';
-    else if(action==='entregar' && stage==='rota') stage='concluido';
+    if(action==='sair' && stage==='pronto' && input.checked===true) stage='rota';
+    else if(action==='entregar' && stage==='rota' && input.checked===true) stage='concluido';
     else if(action==='problema' && note && ['pronto','rota'].includes(stage)) stage='ocorrencia';
     else fail('Mudança indisponível.',409);
   } else fail('Verifique os dados e a etapa atual.',409);
-  const changed=await sql('UPDATE orders SET stage=?,driver=?,paid=?,actor=?,note=?,version=version+1 WHERE code=? AND version=? RETURNING code',
-    stage,driver,paid,user.uid,note,code,version);
+  const guard=action==='atribuir'?" AND EXISTS(SELECT 1 FROM people WHERE uid=? AND role='entregador')":'';
+  const changed=await sql('UPDATE orders SET stage=?,driver=?,paid=?,actor=?,note=?,version=version+1 WHERE code=? AND version=?'+guard+' RETURNING code',
+    stage,driver,paid,user.uid,note,code,version,...(guard?[driver]:[]));
   if(!changed.length) fail('Outra pessoa atualizou o pedido.',409);
 }
 

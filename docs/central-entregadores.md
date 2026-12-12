@@ -1,0 +1,5 @@
+# Entregadores — homologação
+
+Sem migração: utiliza a tabela people existente. E-mail de teste deve ser incluído explicitamente na variável CENTRAL_TEST_EMAILS somente na branch de homologação. O entregador cria sua conta, verifica o e-mail e faz login; a administração autoriza o perfil em Entregadores. Não reutilizar contas de clientes com encomendas. A remoção é bloqueada enquanto houver encomendas atribuídas em aberto. O entregador vê somente suas próprias entregas prontas ou em rota, com saldo pendente para conferência, sem acesso ao financeiro completo. Não registra pagamentos, não envia avisos nem WhatsApp. Nome, telefone próprio e auditoria de mudanças de perfil são melhorias pendentes. Não ativar em produção.
+
+A validação de data continua exigindo data futura, expediente e intervalo de meia hora. A data de 19/12/2026 às 10h, comparada a 12/12/2026 à noite, é coberta por teste. A causa da rejeição observada ainda não foi reproduzida. A interface exibe ano e horário de Brasília; erros de data futura mostram o relógio do servidor.

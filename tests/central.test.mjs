@@ -72,9 +72,12 @@ test('aprovação, crédito conferido, atribuição, acesso mínimo, saída e en
   await doIt(3,'pronto');
   const [route]=(await list(sql,driver)).orders;
   assert.equal(route.address,order.address);
+  assert.equal(route.balance_due,6996);
   for(const k of ['total','details','paid','uid']) assert.equal(k in route,false);
   await assert.rejects(doIt(4,'sair',{...driver,uid:'x'}));
+  await assert.rejects(doIt(4,'sair',driver,{checked:false}));
   await doIt(4,'sair',driver);
+  await assert.rejects(doIt(5,'entregar',driver,{checked:false}));
   await doIt(5,'entregar',driver);
   await assert.rejects(doIt(5,'entregar',driver));
   assert.equal((await list(sql,driver)).orders.length,0);

@@ -9,11 +9,12 @@ async function api(input){
 }
 const blankItem=()=>({name:'',variant:'',quantity:1,unit:''});
 const blankCustomer={name:'',phone:'',email:'',address:'',birthday:'',note:''};
+const todayBH=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
 const freshOrder=()=>({requestId:globalThis.crypto.randomUUID(),customerId:'',eventDate:'',eventTime:'',service:'Retirada',address:'',paymentMethod:'Não definido',personalization:'',discount:'0',delivery:'0',reason:'Pedido recebido fora do site',items:[blankItem()]});
 const editable=o=>['analise','entrada','confirmado'].includes(o.stage)&&!o.driver&&(o.stage==='confirmado'||!o.paid);
 const payable=o=>['entrada','confirmado','pronto','rota','concluido','ocorrencia'].includes(o.stage)&&o.paid<o.total;
 export default function AdminTools({orders,onRefresh}){
-  const [tab,setTab]=useState('pedidos'),[info,setInfo]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[customer,setCustomer]=useState(blankCustomer),[order,setOrder]=useState(null),[payment,setPayment]=useState(null);
+  const [tab,setTab]=useState('pedidos'),[info,setInfo]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[customer,setCustomer]=useState(blankCustomer),[order,setOrder]=useState(null),[payment,setPayment]=useState(null),[driverAccess,setDriverAccess]=useState(null);
   async function load(){try{setInfo(await api());setError('');}catch(e){setError(e.message);}}
   const orderVersions=orders.map(o=>o.code+':'+o.version).join('|');
   useEffect(()=>{void load()},[orderVersions]);
@@ -48,7 +49,19 @@ export default function AdminTools({orders,onRefresh}){
     <div className="bb-head"><h2>Gestão administrativa</h2><button type="button" className="soft" onClick={()=>{void load();void onRefresh()}}>Atualizar dados</button></div>
     <p>Ambiente de homologação. Use somente dados fictícios ou autorizados para testes.</p>
     {error&&<p role="alert" className="bb-alert">{error}</p>}{message&&<p role="status">{message}</p>}
-    <nav className="bb-actions" aria-label="Módulos administrativos">{[['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} onClick={()=>{setTab(k);setSearch('')}}>{label}</button>)}</nav>
+    <nav className="bb-actions" aria-label="Módulos administrativos">{[['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} onClick={()=>{setTab(k);setSearch('')}}>{label}</button>)}</nav>
+    {info&&tab==='entregadores'&&<>
+      <h2>Entregadores e acesso</h2>
+      <p>Use uma conta exclusiva por entregador. Na homologação, o e-mail precisa estar autorizado nas configurações de teste. Depois de criar a conta, verificar o e-mail e entrar na central, ela aparece nesta lista. Nenhum convite ou WhatsApp é enviado por esta tela.</p>
+      <label>Buscar conta por e-mail<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+      {(info.accounts||[]).filter(a=>a.email.includes(search.trim().toLowerCase())).map(a=><div key={a.uid} className="bb-admin-line"><div><b>{a.email}</b><p>{a.role==='entregador'?'Entregador ativo · '+a.active_deliveries+' entrega(s) em aberto':a.customer_orders?'Conta vinculada a encomendas de cliente':'Conta verificada, sem acesso a entregas'}</p></div><button type="button" className="soft" disabled={busy||(a.role==='entregador'?a.active_deliveries>0:a.customer_orders>0)} onClick={()=>setDriverAccess(a)}>{a.role==='entregador'?'Remover acesso':'Autorizar entregador'}</button></div>)}
+      {!info.accounts?.length&&<p>Nenhuma outra conta verificada. Primeiro autorize um e-mail de teste e solicite que a pessoa entre na central.</p>}
+      {driverAccess&&<form className="bb-admin-form" key={driverAccess.uid} onSubmit={e=>{e.preventDefault();save({action:'entregadorAcesso',uid:driverAccess.uid,operation:driverAccess.role==='entregador'?'desativar':'ativar',checked:new FormData(e.currentTarget).has('checked')},()=>setDriverAccess(null))}}>
+        <h3>{driverAccess.role==='entregador'?'Remover acesso a entregas':'Autorizar acesso a entregas'}</h3><p>{driverAccess.email}</p>
+        <label><input type="checkbox" name="checked" required/> Conferi a identidade e confirmo a alteração de acesso.</label>
+        <div className="bb-actions"><button disabled={busy}>Confirmar alteração</button><button type="button" className="soft" onClick={()=>setDriverAccess(null)}>Cancelar</button></div>
+      </form>}
+    </>}
     {info&&tab==='clientes'&&<>
       <h2>{customer.id?'Editar cadastro':'Cadastrar cliente'}</h2>
       <form onSubmit={e=>{e.preventDefault();save({...customer,action:'clienteSalvar'},()=>setCustomer(blankCustomer));}}>
@@ -65,12 +78,13 @@ export default function AdminTools({orders,onRefresh}){
         <h2>{order.code?'Editar '+order.code:'Nova encomenda'}</h2>
         <div className="bb-admin-fields">
           <label>Cliente<select required value={order.customerId} onChange={e=>chooseCustomer(e.target.value)}><option value="">Selecione um cadastro</option>{customers.map(c=><option key={c.id} value={c.id}>{c.name} · {c.phone}</option>)}</select></label>
-          <label>Data<input type="date" required value={order.eventDate} onChange={e=>updateOrder('eventDate',e.target.value)}/></label>
-          <label>Horário<input type="time" step="1800" required value={order.eventTime} onChange={e=>updateOrder('eventTime',e.target.value)}/></label>
+          <label>Data da encomenda (confira o ano)<input type="date" min={todayBH()} required value={order.eventDate} onChange={e=>updateOrder('eventDate',e.target.value)}/></label>
+          <label>Horário de Brasília<input type="time" step="1800" required value={order.eventTime} onChange={e=>updateOrder('eventTime',e.target.value)}/></label>
           <label>Atendimento<select value={order.service} onChange={e=>setOrder(o=>({...o,service:e.target.value,delivery:e.target.value==='Retirada'?'0':o.delivery}))}><option>Retirada</option><option>Entrega</option></select></label>
           {order.service==='Entrega'&&<label>Endereço<input required maxLength={500} value={order.address} onChange={e=>updateOrder('address',e.target.value)}/></label>}
           <label>Pagamento previsto<select value={order.paymentMethod} onChange={e=>updateOrder('paymentMethod',e.target.value)}>{['Não definido','Pix','Cartão','Dinheiro','Outro'].map(x=><option key={x}>{x}</option>)}</select></label>
         </div>
+        {order.eventDate&&<p>Data selecionada: <b>{order.eventDate.split('-').reverse().join('/')} {order.eventTime&&'às '+order.eventTime}</b></p>}
         <h3>Itens e personalizações</h3>
         {order.items.map((it,i)=><div className="bb-admin-fields bb-admin-item" key={i}>
           <label>Produto<input required maxLength={150} value={it.name} onChange={e=>updateItem(i,'name',e.target.value)}/></label>

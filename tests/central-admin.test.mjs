@@ -79,3 +79,31 @@ test('pedido confirmado exige conferência e não pode reduzir total abaixo do r
  await adminAction(sql,admin,{...edit,checked:true,items:[{name:'Bolo',quantity:2,unitCents:4800}]},now);
  const [row]=(await list(sql,admin)).orders;assert.equal(row.paid,5820);assert.equal(row.stage,'confirmado');
 });
+
+test('ativação de entregador exige administrador e confirmação; bloqueia conta de cliente e remoção com entrega pendente',async t=>{
+ const sql=db(t);
+ await sql("INSERT INTO people(uid,email,role) VALUES('new','new@example.test','cliente')");
+ const activate={action:'entregadorAcesso',uid:'new',operation:'ativar',checked:true};
+ await assert.rejects(adminAction(sql,client,activate),e=>e.status===403);
+ await assert.rejects(adminAction(sql,admin,{...activate,checked:false}));
+ await assert.rejects(adminAction(sql,admin,{...activate,uid:'a'}),e=>e.status===409);
+ assert.equal((await adminAction(sql,admin,activate)).role,'entregador');
+ assert.ok((await list(sql,admin)).drivers.some(d=>d.uid==='new'));
+ const id=await customer(sql),{code}=await adminAction(sql,admin,order(id,{service:'Entrega',address:'Rua Teste',deliveryCents:1000}),now);
+ await change(sql,admin,{code,version:0,action:'aprovar',checked:true});
+ await adminAction(sql,admin,payment(code,1,6420),now);
+ await change(sql,admin,{code,version:2,action:'atribuir',driver:'new'});
+ const remove={...activate,operation:'desativar'};
+ await assert.rejects(adminAction(sql,admin,remove),e=>e.status===409);
+ await change(sql,admin,{code,version:3,action:'atribuir',driver:'d'});
+ assert.equal((await adminAction(sql,admin,remove)).role,'cliente');
+ assert.ok(!(await list(sql,admin)).drivers.some(d=>d.uid==='new'));
+ await sql('UPDATE orders SET uid=? WHERE code=?','c',code);
+ await assert.rejects(adminAction(sql,admin,{...activate,uid:'c'}),e=>e.status===409);
+});
+test('data relatada em dezembro de 2026 é futura e sábado válido no fuso de Brasília',async t=>{
+ const sql=db(t),id=await customer(sql),clock=Date.parse('2026-12-12T20:44:00-03:00');
+ const {code}=await adminAction(sql,admin,order(id,{eventDate:'2026-12-19',eventTime:'10:00'}),clock);
+ assert.equal((await sql('SELECT event_at FROM orders WHERE code=?',code))[0].event_at,'2026-12-19T10:00:00-03:00');
+ await assert.rejects(adminAction(sql,admin,order(id,{eventDate:'2026-12-11',eventTime:'10:00'}),clock),/11\/12\/2026.*Data e hora do servidor/);
+});

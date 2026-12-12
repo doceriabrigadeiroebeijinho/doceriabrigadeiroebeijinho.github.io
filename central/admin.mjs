@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {fail,digest} from './store.mjs';
 import {appointment} from './orders.mjs';
+import {requireInvitation} from './auth.mjs';
 
 const adminOnly=user=>{if(user?.role!=='admin')fail('Acesso exclusivo da administração.',403);};
 const clean=(v,max,required=false)=>{
@@ -28,18 +29,32 @@ function clientData(b){
 
 export async function adminOverview(sql,user){
   adminOnly(user);
-  const [customers,totals,ledger]=await Promise.all([
+  const [customers,totals,ledger,accounts]=await Promise.all([
     sql("SELECT c.*, (SELECT COUNT(*) FROM orders o WHERE json_extract(o.details,'$.customerId')=c.id) AS order_count FROM customer_profiles c ORDER BY c.name COLLATE NOCASE,c.id LIMIT 500"),
     sql("SELECT COUNT(*) AS count, COALESCE(SUM(total),0) AS total, COALESCE(SUM(paid),0) AS received, COALESCE(SUM(total-paid),0) AS balance, COALESCE(SUM(CASE WHEN deposit>paid THEN deposit-paid ELSE 0 END),0) AS deposit_due FROM orders WHERE stage!='cancelado'"),
     sql(`WITH movements AS (SELECT code,version,actor,note,created_at,paid,
       paid-LAG(paid,1,0) OVER(PARTITION BY code ORDER BY version) AS delta FROM history)
-      SELECT * FROM movements WHERE delta!=0 ORDER BY created_at DESC,code,version DESC LIMIT 100`)
+      SELECT * FROM movements WHERE delta!=0 ORDER BY created_at DESC,code,version DESC LIMIT 100`),
+    sql("SELECT p.uid,p.email,p.role,(SELECT COUNT(*) FROM orders o WHERE o.uid=p.uid) AS customer_orders,(SELECT COUNT(*) FROM orders o WHERE o.driver=p.uid AND o.stage NOT IN ('concluido','cancelado')) AS active_deliveries FROM people p WHERE p.role IN ('cliente','entregador') ORDER BY p.email LIMIT 500")
   ]);
-  return {customers,totals:totals[0],ledger};
+  return {customers,totals:totals[0],ledger,accounts};
 }
 
 export async function adminAction(sql,user,b,now=Date.now()){
   adminOnly(user);
+  if(b.action==='entregadorAcesso'){
+    const uid=clean(b.uid,128,true);
+    if(b.checked!==true||!['ativar','desativar'].includes(b.operation))fail('Confirme a alteração de acesso.');
+    const [account]=await sql('SELECT uid,email,role FROM people WHERE uid=?',uid);
+    const activate=b.operation==='ativar';
+    if(!account||account.role!==(activate?'cliente':'entregador')||uid===user.uid)fail('Conta indisponível para esta alteração.',409);
+    if(activate)requireInvitation(account.email);
+    const rows=await sql(activate
+      ?"UPDATE people SET role='entregador' WHERE uid=? AND role='cliente' AND NOT EXISTS(SELECT 1 FROM orders WHERE uid=people.uid) RETURNING uid"
+      :"UPDATE people SET role='cliente' WHERE uid=? AND role='entregador' AND NOT EXISTS(SELECT 1 FROM orders WHERE driver=people.uid AND stage NOT IN ('concluido','cancelado')) RETURNING uid",uid);
+    if(!rows.length)fail(activate?'Conta vinculada a encomendas ou alterada. Use uma conta exclusiva para entregas.':'Há entregas em aberto ou a conta foi alterada. Reatribua ou conclua antes de remover o acesso.',409);
+    return {uid:rows[0].uid,role:activate?'entregador':'cliente'};
+  }
   if(b.action==='clienteSalvar'){
     const values=clientData(b);
     const duplicate=await sql('SELECT id FROM customer_profiles WHERE phone=? AND name=? COLLATE NOCASE AND id!=?',values[1],values[0],b.id||'');
@@ -68,7 +83,16 @@ export async function adminAction(sql,user,b,now=Date.now()){
     const [customer]=await sql('SELECT id,name,phone,address FROM customer_profiles WHERE id=?',customerId);
     if(!customer)fail('Selecione um cliente cadastrado.',404);
     if(edit&&old.uid&&(old.phone.replace(/\D/g,'').replace(/^55(?=\d{10,11}$)/,'')!==customer.phone.slice(2) || old.name.trim().toLowerCase()!==customer.name.trim().toLowerCase()))fail('Pedido de conta autenticada: não altere a titularidade do cliente.',409);
-    const {at,urgent}=appointment(b.eventDate,b.eventTime,now);
+    let at,urgent;
+    try{({at,urgent}=appointment(b.eventDate,b.eventTime,now));}
+    catch(e){
+      if(e.status===400&&e.message==='Informe uma data futura válida.'){
+        const clock=new Date(now).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'});
+        const entered=typeof b.eventDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(b.eventDate)?b.eventDate.split('-').reverse().join('/'):'inválida';
+        fail('Confira a data futura: '+entered+' às '+b.eventTime+'. Data e hora do servidor (Brasília): '+clock+'.');
+      }
+      throw e;
+    }
     if(!['Entrega','Retirada'].includes(b.service))fail('Confira o atendimento.');
     const address=b.service==='Entrega'?clean(b.address,500,true):'';
     if(!Array.isArray(b.items)||!b.items.length||b.items.length>60)fail('Informe de 1 a 60 itens.');
