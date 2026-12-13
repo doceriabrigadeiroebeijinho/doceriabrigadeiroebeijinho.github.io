@@ -155,6 +155,7 @@ export default function Panel(){
         {role==='admin'&&data.handoffs?.map(h=><div key={h.contact} className="bb-alert">Piloto do WhatsApp em pausa · {h.reason} <button onClick={()=>run({action:'retomar',contact:h.contact})}>Retomar piloto</button></div>)}
         {role==='admin'&&!demo&&<p><a href="/" target="_blank" rel="noopener">Testar compra pelo site (somente homologação)</a></p>}
         {role==='admin'&&!demo&&<AdminTools orders={orders} onRefresh={load} onOpenOrder={code=>{setFilter('');setTerm(code);document.getElementById('bb-order-list')?.scrollIntoView({behavior:'smooth'})}}/>}
+        {role==='admin'&&!demo&&<h2>Pedidos operacionais da central</h2>}
         <div className="bb-filters" id="bb-order-list"><input type="search" placeholder="Buscar pedido" aria-label="Buscar pedido" value={term} onChange={e=>setTerm(e.target.value)}/>
           <select aria-label="Etapa" value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Todas as etapas ({orders.length})</option>
             {Object.entries(steps).map(([k,v])=><option key={k} value={k}>{v} ({orders.filter(o=>o.stage===k).length})</option>)}</select>

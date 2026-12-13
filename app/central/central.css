@@ -44,3 +44,13 @@
 .bb-hub .bb-chat{max-height:480px;overflow:auto;background:#f5efe8;border-radius:14px;padding:12px;margin:12px 0;display:flex;flex-direction:column;gap:10px}
 .bb-hub .bb-chat-message{padding:9px 13px;border-radius:12px;max-width:90%;white-space:pre-wrap;background:white;align-self:flex-start}
 .bb-hub .bb-chat-customer{background:#e7eddf;align-self:flex-end}.bb-hub .bb-chat-message small{font-weight:700;color:#743242}.bb-hub .bb-chat-form{display:flex;align-items:end;gap:8px}.bb-hub .bb-chat-form label{flex:1;margin:8px 0}.bb-hub .bb-chat-form button{margin-bottom:8px}
+.bb-hub .bb-import-list{margin:14px 0 24px}
+.bb-hub .bb-import-list h2{margin:0}
+.bb-hub .bb-import-list details{border-bottom:1px solid #ebded3}
+.bb-hub .bb-import-list summary{padding:13px 6px;cursor:pointer;color:#672535;font-size:14px}
+.bb-hub .bb-import-list summary:hover,.bb-hub .bb-import-list summary:focus-visible{background:#fff9f5}
+.bb-hub .bb-import-list summary small{display:block;color:#564539;margin:2px 0 0 17px}
+.bb-hub .bb-import-list details[open]{background:#fffaf5;border:1px solid #ead7c7;border-radius:14px;padding:0 14px 14px;margin:8px 0}
+.bb-hub .bb-import-contact .bb-import-order[open]{background:white}
+.bb-hub .bb-import-list img{display:block;margin:14px auto}
+.bb-hub .bb-import-list .bb-actions{margin-bottom:12px}

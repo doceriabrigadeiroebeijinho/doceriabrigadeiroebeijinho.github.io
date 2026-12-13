@@ -4,6 +4,7 @@ import Planner from './Planner';
 import Intake from './Intake';
 import Conversation from './Conversation';
 import Migration from './Migration';
+import ImportedDirectory from './ImportedDirectory';
 import CalendarSync from './CalendarSync';
 const money=n=>(Number(n||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const reais=n=>Number.isSafeInteger(n)?(n/100).toFixed(2):'';
@@ -19,8 +20,9 @@ const freshOrder=()=>({requestId:globalThis.crypto.randomUUID(),customerId:'',ev
 const editable=o=>['analise','entrada','confirmado'].includes(o.stage)&&!o.driver&&(o.stage==='confirmado'||!o.paid);
 const payable=o=>['entrada','confirmado','pronto','rota','concluido','ocorrencia'].includes(o.stage)&&o.paid<o.total;
 export default function AdminTools({orders,onRefresh,onOpenOrder}){
-  const [tab,setTab]=useState('pedidos'),[info,setInfo]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[customer,setCustomer]=useState(blankCustomer),[order,setOrder]=useState(null),[payment,setPayment]=useState(null);
-  async function load(){try{setInfo(await api());setError('');}catch(e){setError(e.message);}}
+  const [tab,setTab]=useState(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('aba')==='clientes'?'clientes':'pedidos'),[info,setInfo]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[customer,setCustomer]=useState(blankCustomer),[order,setOrder]=useState(null),[payment,setPayment]=useState(null);
+  const [revision,setRevision]=useState(0);
+  async function load(){try{setInfo(await api());setRevision(n=>n+1);setError('');}catch(e){setError(e.message);}}
   const orderVersions=orders.map(o=>o.code+':'+o.version).join('|');
   useEffect(()=>{void load()},[orderVersions]);
   async function save(input,after){
@@ -52,9 +54,9 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
   if(order){try{estimate=order.items.reduce((s,i)=>s+cents(i.unit)*Number(i.quantity),0)+cents(order.delivery)-cents(order.discount);}catch{}}
   return <section className="bb-card bb-admin-tools">
     <div className="bb-head"><h2>Gestão administrativa</h2><button type="button" className="soft" onClick={()=>{void load();void onRefresh()}}>Atualizar dados</button></div>
-    <p>Ambiente de homologação. Use somente dados fictícios ou autorizados para testes.</p>
+    <p>Central de testes · Pedidos e clientes importados estão disponíveis para consulta.</p>
     {error&&<p role="alert" className="bb-alert">{error}</p>}{message&&<p role="status">{message}</p>}
-    <nav className="bb-actions" aria-label="Módulos administrativos">{[['migracao','Migração ClickUp'],['entrada','Entradas automáticas'],['atendimento','Atendimento'],['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores'],['agenda','Agenda'],['calendar','Google Agenda'],['producao','Produção']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} onClick={()=>{setTab(k);setSearch('')}}>{label}</button>)}</nav>
+    <nav className="bb-actions" aria-label="Módulos administrativos">{[['migracao','Migração ClickUp'],['entrada','Entradas automáticas'],['atendimento','Atendimento'],['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores'],['agenda','Agenda'],['calendar','Google Agenda'],['producao','Produção']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} aria-pressed={tab===k} onClick={()=>{setTab(k);setSearch('');const url=new URL(window.location.href);if(k==='clientes'||k==='pedidos')url.searchParams.set('aba',k);else url.searchParams.delete('aba');window.history.replaceState(window.history.state,'',url)}}>{label}</button>)}</nav>
     {info&&tab==='calendar'&&<CalendarSync api={api} revision={orderVersions}/>}
     {info&&tab==='migracao'&&<Migration api={api}/>}
     {info&&tab==='atendimento'&&<Conversation api={api} onRefresh={async()=>{await load();await onRefresh()}} onOpenOrder={onOpenOrder}/>}
@@ -77,17 +79,21 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
       {info.courier&&<p>Para entrar, abra esta central e selecione “Entrar como entregador”.</p>}
     </>}
     {info&&tab==='clientes'&&<>
-      <h2>{customer.id?'Editar cadastro':'Cadastrar cliente'}</h2>
+      <div className="bb-actions"><a href="#bb-cadastro-cliente">{customer.id?'Voltar à edição':'Cadastrar cliente'}</a></div>
+      <label>Buscar cliente<input type="search" value={search} placeholder="Nome, telefone ou código do pedido" onChange={e=>setSearch(e.target.value)}/></label>
+      {!customer.id&&<ImportedDirectory mode="clientes" search={search} api={api} revision={revision}/>}
+      <h2 id="bb-cadastro-cliente">{customer.id?'Editar cadastro':'Cadastrar cliente'}</h2>
       <form onSubmit={e=>{e.preventDefault();save({...customer,action:'clienteSalvar'},()=>setCustomer(blankCustomer));}}>
         <div className="bb-admin-fields">{[['name','Nome','text',true,120],['phone','WhatsApp com DDD','tel',true,30],['email','E-mail','email',false,254],['birthday','Nascimento (opcional)','date',false],['address','Endereço de entrega','text',false,500],['note','Observação interna','text',false,500]].map(([k,label,type,required,max])=><label key={k}>{label}<input type={type} required={required} maxLength={max} value={customer[k]} onChange={e=>setCustomer(c=>({...c,[k]:e.target.value}))}/></label>)}</div>
         <div className="bb-actions"><button disabled={busy}>Salvar cliente</button>{customer.id&&<button type="button" className="soft" onClick={()=>setCustomer(blankCustomer)}>Novo cadastro</button>}</div>
       </form>
-      <label>Buscar cliente<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-      <p>{customers.length} registros carregados (até 500). A associação com contas de acesso não é automática.</p>
-      {customers.filter(c=>[c.name,c.phone,c.email].join(' ').toLowerCase().includes(search.toLowerCase())).map(c=><div key={c.id} className="bb-admin-line"><div><b>{c.name}</b><p>{c.phone} · {c.email||'Sem e-mail'} · {c.order_count||0} encomenda(s)</p></div><button type="button" className="soft" onClick={()=>setCustomer(c)}>Editar</button><button type="button" onClick={()=>{setOrder({...freshOrder(),customerId:c.id,address:c.address});setTab('pedidos')}}>Nova encomenda</button></div>)}
+      <h2>Cadastros da central</h2>
+      <p>{customers.length} registros da central. Os contatos do ClickUp aparecem separadamente no histórico acima.</p>
+      {customer.id&&<ImportedDirectory mode="clientes" search={search} api={api} revision={revision}/>}
+      {customers.filter(c=>[c.name,c.phone,c.email].join(' ').toLowerCase().includes(search.toLowerCase())).map(c=><div key={c.id} className="bb-admin-line"><div><b>{c.name}</b><p>{c.phone} · {c.email||'Sem e-mail'} · {c.order_count||0} encomenda(s)</p></div><button type="button" className="soft" onClick={()=>{setCustomer(c);requestAnimationFrame(()=>document.getElementById('bb-cadastro-cliente')?.scrollIntoView())}}>Editar</button><button type="button" onClick={()=>{setOrder({...freshOrder(),customerId:c.id,address:c.address});setTab('pedidos')}}>Nova encomenda</button></div>)}
     </>}
     {info&&tab==='pedidos'&&<>
-      <div className="bb-actions"><button type="button" disabled={busy} onClick={()=>setOrder(freshOrder())}>Cadastrar pedido manual</button><button className="soft" type="button" onClick={()=>setTab('clientes')}>Cadastrar cliente</button></div>
+      <div className="bb-actions"><button type="button" disabled={busy} onClick={()=>setOrder(freshOrder())}>Cadastrar pedido manual</button><button className="soft" type="button" onClick={()=>{setTab('clientes');setSearch('');requestAnimationFrame(()=>document.getElementById('bb-cadastro-cliente')?.scrollIntoView())}}>Cadastrar cliente</button></div>
       {order&&<form className="bb-admin-form" onSubmit={submitOrder}>
         <h2>{order.code?'Editar '+order.code:'Nova encomenda'}</h2>
         <div className="bb-admin-fields">
@@ -119,7 +125,9 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
         {order.stage==='confirmado'&&<label><input type="checkbox" required name="checked"/> Revisei a agenda, os valores e a disponibilidade. Confirmo a alteração.</label>}
         <div className="bb-actions"><button disabled={busy}>Salvar pedido</button><button type="button" className="soft" onClick={()=>setOrder(null)}>Fechar</button></div>
       </form>}
-      <label>Buscar encomenda para editar<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+      <label>Buscar encomenda<input type="search" placeholder="Nome, telefone, código ou item" value={search} onChange={e=>setSearch(e.target.value)}/></label>
+      <ImportedDirectory mode="pedidos" search={search} api={api} revision={revision}/>
+      <h2>Pedidos editáveis da central</h2>
       {orders.filter(o=>editable(o)&&[o.name,o.phone,o.code].join(' ').toLowerCase().includes(search.toLowerCase())).map(o=><div key={o.code} className="bb-admin-line"><div><b>{o.name}</b><p>{o.code} · {money(o.total)}</p></div><button type="button" className="soft" onClick={()=>edit(o)}>Editar pedido</button></div>)}
     </>}
     {info&&tab==='financeiro'&&<>

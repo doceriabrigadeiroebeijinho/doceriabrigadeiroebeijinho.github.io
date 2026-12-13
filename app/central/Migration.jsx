@@ -17,6 +17,14 @@ function Detail({t,bytes}){
   {t.missing.length>0&&<p className="bb-alert">Conferir: {t.missing.join(', ')}.</p>}
  </div>;
 }
+export function ImportedDetails({t,bytes,api}){
+ return <>
+  <Detail t={t} bytes={bytes}/>
+  {Number.isInteger(t.balance)&&Number.isInteger(t.deposit)&&Number.isInteger(t.total)&&t.deposit+t.balance!==t.total&&<p>Diferença entre parcelas e total original de {money(t.deposit+t.balance-t.total)}. Saldo calculado pelo total menos a entrada prevista de {money(t.total-t.deposit)}. Confira o recebimento antes de cobrar.</p>}
+  <div className="bb-actions"><a href={'https://app.clickup.com/t/'+encodeURIComponent(t.id)} target="_blank" rel="noopener noreferrer">Ver original no ClickUp</a></div>
+  {!!bytes&&<Comanda api={api} task={t}/>}
+ </>;
+}
 function Archive({rows,api,refresh,busy}){
  const [filter,setFilter]=useState(''),[mode,setMode]=useState('todos'),[progress,setProgress]=useState(''),[running,setRunning]=useState(false),[problem,setProblem]=useState('');
  const stop=useRef(false),lock=useRef(false);
@@ -63,10 +71,7 @@ function Archive({rows,api,refresh,busy}){
   <p>{visible.length} de {rows.length} encomendas exibidas</p>
  </section>
  {visible.map(({task:t,bytes})=><article key={t.id} className="bb-admin-form">
-  <Detail t={t} bytes={bytes}/>
-  {Number.isInteger(t.balance)&&Number.isInteger(t.deposit)&&Number.isInteger(t.total)&&t.deposit+t.balance!==t.total&&<p>Diferença entre parcelas e total original de {money(t.deposit+t.balance-t.total)}. Saldo calculado pelo total menos a entrada prevista de {money(t.total-t.deposit)}. Confira o recebimento antes de cobrar.</p>}
-  <div className="bb-actions"><a href={'https://app.clickup.com/t/'+encodeURIComponent(t.id)} target="_blank" rel="noopener noreferrer">Ver original no ClickUp</a></div>
-  {!!bytes&&<Comanda api={api} task={t}/>}
+  <ImportedDetails t={t} bytes={bytes} api={api}/>
  </article>)}
  </>;
 }
