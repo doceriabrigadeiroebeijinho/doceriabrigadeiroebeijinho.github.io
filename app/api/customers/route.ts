@@ -1,7 +1,7 @@
 import {query,enabled} from "../../../central/store.mjs";
 import {current,sameSite} from "../../../central/auth.mjs";
-import {receive} from "../../../central/orders.mjs";
-import {GET as availability} from "../availability/route";
+import {receiveWebsiteTest} from "../../../central/orders.mjs";
+import {allowedOrderTime,NOTICE_MESSAGE} from "../../catalogo/prazo";
 import {sandbox} from "../../../central/store.mjs";
 import { ordersClosed, ORDERS_CLOSED_MESSAGE } from "../../natal/deadline";
 import { NextResponse } from "next/server";
@@ -576,11 +576,10 @@ export async function POST(request: Request) {
       const user=await current(request);
       const raw=await request.text();
       if(raw.length>45000) return NextResponse.json({success:false,error:"Pedido muito longo."},{status:413});
-      const input=JSON.parse(raw);
-      const url=new URL(request.url);
-      url.searchParams.set("date",input.eventDate);
-      const agenda=await (await availability(new Request(url))).json();
-      const orderCode=await receive(query,user,input,agenda);
+      let input;
+      try { input=JSON.parse(raw); } catch {return NextResponse.json({success:false,error:"Pedido inválido."},{status:400});}
+      const orderCode=await receiveWebsiteTest(query,user,input);
+      // Não consultar a agenda real, Apps Script, ClickUp, WhatsApp ou meios de pagamento na homologação.
       return NextResponse.json({success:true,orderCode});
     } catch(e){
       const err=e as Error & {status?:number};
@@ -621,6 +620,7 @@ export async function POST(request: Request) {
       );
     }
 
+    if(!allowedOrderTime(eventDate,eventTime))return NextResponse.json({success:false,error:NOTICE_MESSAGE},{status:400});
     const generatedOrderCode =
       orderCode?.trim() || `BB-${Date.now().toString().slice(-6)}`;
 

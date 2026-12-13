@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import {registerHooks} from 'node:module';
 import {change,list} from '../central/store.mjs';
-const hook=registerHooks({resolve(name,ctx,next){return next(name.startsWith('../app/catalogo/')?name+'.ts':name,ctx);}});
+const hook=registerHooks({resolve(name,ctx,next){return next(name.startsWith('../app/catalogo/')||name==='../app/natal/deadline'?name+'.ts':name,ctx);}});
 const {adminAction,adminOverview}=await import('../central/admin.mjs');
 hook.deregister();
 const admin={uid:'a',role:'admin'},client={uid:'c',role:'cliente'},driver={uid:'d',role:'entregador'};

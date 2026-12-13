@@ -2,6 +2,7 @@
 import { useState } from "react";
 import "./collection.css";
 import { ordersClosed, ORDER_DEADLINE_LABEL, ORDERS_CLOSED_MESSAGE } from "./deadline";
+import { natalPrice } from "../../central/natal-prices.mjs";
 
 type Selection = {
   name: string;
@@ -30,12 +31,13 @@ function Buy({
       className="candy-buy"
       onSubmit={(event) => {
         event.preventDefault();
-        if (ordersClosed()) return;
+        const price=natalPrice(name,selected.label);
+        if (ordersClosed()||price===null) return;
         add({
           name,
           variant: selected.label,
           qty: Number(quantity),
-          unitPrice: selected.price,
+          unitPrice: price,
         });
       }}
     >

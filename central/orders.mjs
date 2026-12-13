@@ -1,5 +1,7 @@
 import {fail,digest} from './store.mjs';
 import {captureProfile} from './intake-profile.mjs';
+import {ordersClosed} from '../app/natal/deadline';
+import {natalPrice} from './natal-prices.mjs';
 import {sweetGroups,cakeSizeCatalog,cakeMassPrice,gifts} from '../app/catalogo/dados';
 import {COUPONS,wrapperOptions,cakeDecorationOptions} from '../app/catalogo/opcoes';
 
@@ -21,7 +23,10 @@ export function catalogAmount(item) {
   const cake=cakeSizeCatalog.find(c=>type==='cake'&&c.id===id&&c.name===name);
   const gift=gifts.find(g=>type==='gift'&&g.id===id&&g.name===name);
   let price;
-  if(group){
+  if(type==='gift'&&id==='natal-'+name.replace(/^Natal · /,'')&&name.startsWith('Natal · ')){
+    price=natalPrice(name.slice(8),v);
+    if(price===null)fail('Produto ou opção de Natal inválida.');
+  } else if(group){
     const wrapper=wrapperOptions.find(w=>v===group.name+' · Forminha '+w.value);
     if(q%25 || !wrapper) fail('Confira as forminhas e quantidades.');
     price=group.hundredPrice/100+wrapper.fee/25;
@@ -62,6 +67,8 @@ export async function receive(sql,user,b,agenda,now=Date.now()){
 }
 async function storeIntake(sql,user,b,agenda,now,simulation=null){
   const {at,urgent}=appointment(b.eventDate,b.eventTime,now);
+  if(urgent&&!simulation)fail('Pedidos pelo site precisam de no mínimo 72 horas de antecedência.');
+  if(Array.isArray(b.items)&&b.items.some(i=>String(i?.id||'').startsWith('natal-'))&&ordersClosed(now))fail('As encomendas de Natal estão encerradas.');
   if(!Array.isArray(b.items)||!b.items.length||b.items.length>60) fail('Confira os itens.');
   const phone=String(b.phone||'').replace(/\D/g,'');
   const name=String(b.name||'').trim();
@@ -125,4 +132,26 @@ export async function simulateIntake(sql,user,input,now=Date.now()){
 export async function saveConversationIntake(sql,user,order,requestId,now=Date.now()){
   if(user?.role!=='admin'||typeof requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(requestId))fail('Simulação inválida.',403);
   return storeIntake(sql,user,order,null,now,{requestId,source:'whatsapp-simulacao',attachments:[]});
+}
+
+// Checkout real do site em ambiente privado, sem qualquer integração externa.
+// A sessão de admin autoriza teste, não é convertida em uma conta de cliente.
+export async function receiveWebsiteTest(sql,user,b,now=Date.now()){
+ if(!['admin','cliente'].includes(user?.role))fail('Acesso exclusivo de contas autorizadas.',403);
+ if(b?.testCheckout!==true)fail('Confirme que este é um pedido fictício.');
+ const {urgent}=appointment(b.eventDate,b.eventTime,now);
+ if(urgent)fail('Pedidos pelo site precisam de no mínimo 72 horas de antecedência.');
+ if(b.service!=='Retirada'||b.summary?.deliveryCents!==0||b.summary?.couponCode==='FRETEGRATIS')fail('Nesta fase, teste apenas retirada sem frete.');
+ if(!Array.isArray(b.items)||b.items.length===0||b.items.some(i=>!i||typeof i.id!=='string'||typeof i.name!=='string'||typeof i.variant!=='string'))fail('Confira os itens.');
+ const name='Cliente fictício — checkout',phone='31900000000';
+ if(b.name!==name||String(b.phone||'').replace(/\D/g,'')!==phone)fail('Use o cadastro fictício preenchido pelo site.');
+ const allowed=['phrase','age','decoration','colors','wrappers'];
+ const personalization=Object.fromEntries(allowed.map(k=>[k,typeof b.personalization?.[k]==='string'?b.personalization[k].slice(0,500):'']));
+ const order={name,phone,service:'Retirada',address:'',eventDate:b.eventDate,eventTime:b.eventTime,
+  items:b.items.map(({id,name,variant,type,quantity,totalCents})=>({id,name,variant,type,quantity,totalCents})),
+  paymentMethod:b.paymentMethod,personalization,totalCents:b.totalCents,
+  summary:{couponCode:b.summary?.couponCode||'',deliveryCents:0,couponDiscountCents:b.summary?.couponDiscountCents,pixDiscountCents:b.summary?.pixDiscountCents,depositCents:b.summary?.depositCents}};
+ // Reenvio idêntico tem o mesmo código mesmo após falha de resposta.
+ const requestId=digest(JSON.stringify(order)).slice(0,36);
+ return storeIntake(sql,user,order,null,now,{requestId,source:'site-simulacao',attachments:[]});
 }

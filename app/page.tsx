@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { COUPONS, cakeDecorationOptions, wrapperOptions } from "./catalogo/opcoes";
 import { Collection } from "./natal/Collection";
 import { ordersClosed, ORDERS_CLOSED_MESSAGE } from "./natal/deadline";
+import { allowedOrderTime, localDateBH, NOTICE_MESSAGE } from "./catalogo/prazo";
 import StorefrontIcon from "./components/StorefrontIcon";
 import { cakeTiers, cakeSizeCatalog, cakeMassPrice, classicFillings, specialFillings, gourmetFillings, sweetGroups, gifts } from "./catalogo/dados";
 import type { CakeTier, SweetGroup, CakeSizeId, CakeFillingType } from "./catalogo/dados";
@@ -132,46 +133,16 @@ type BusyWindow = {
   end: string;
 };
 
-const toLocalDateValue = (date: Date) =>
-  [
-    date.getFullYear(),
-    String(date.getMonth() + 1).padStart(2, "0"),
-    String(date.getDate()).padStart(2, "0"),
-  ].join("-");
-
-const createDateOptions = () => {
-  const today = new Date();
-  const firstDate = new Date(
-    today.getFullYear(),
-    today.getMonth(),
-    today.getDate() + 1,
-    12,
-  );
-  const lastDate = new Date(2027, 11, 31, 12);
-  const totalDays = Math.max(
-    0,
-    Math.floor((lastDate.getTime() - firstDate.getTime()) / 86_400_000) + 1,
-  );
-
-  return Array.from({ length: totalDays }, (_, index): DateOption => {
-    const date = new Date(
-      firstDate.getFullYear(),
-      firstDate.getMonth(),
-      firstDate.getDate() + index,
-      12,
-    );
-    const rawLabel = new Intl.DateTimeFormat("pt-BR", {
-      weekday: "long",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-    }).format(date);
-
-    return {
-      value: toLocalDateValue(date),
-      label: rawLabel.charAt(0).toUpperCase() + rawLabel.slice(1),
-    };
-  });
+const createDateOptions = (now=Date.now()) => {
+  const firstDate = new Date(localDateBH(now)+"T12:00:00Z");
+  const lastDate = new Date("2027-12-31T12:00:00Z");
+  const totalDays = Math.max(0, Math.floor((+lastDate-+firstDate)/86400000)+1);
+  return Array.from({length:totalDays},(_,index):DateOption=>{
+    const date=new Date(+firstDate+index*86400000);
+    const value=date.toISOString().slice(0,10);
+    const rawLabel=new Intl.DateTimeFormat("pt-BR",{weekday:"long",day:"2-digit",month:"2-digit",year:"numeric",timeZone:"UTC"}).format(date);
+    return {value,label:rawLabel.charAt(0).toUpperCase()+rawLabel.slice(1)};
+  }).filter(option=>allowedOrderTime(option.value,new Date(option.value+"T12:00:00Z").getUTCDay()===0?"16:00":"18:00",now));
 };
 
 const createTimeRange = (startMinutes: number, endMinutes: number) => {
@@ -383,6 +354,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   const [customerLoading, setCustomerLoading] = useState(false);
   const [customerError, setCustomerError] = useState("");
   const [dateOptions, setDateOptions] = useState<DateOption[]>([]);
+  const [minimumOrderTime, setMinimumOrderTime] = useState(0);
   const [giftChoices, setGiftChoices] = useState({
     cupcakeMass: "Branca",
     cupcakeFilling: "Brigadeiro Tradicional",
@@ -425,11 +397,15 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   });
 
   useEffect(() => {
-    const timer = window.setTimeout(() => {
-      setDateOptions(createDateOptions());
-      setMinimumOrderTime(Date.now());
-    }, 0);
-    return () => window.clearTimeout(timer);
+    const refresh = () => {
+      const now=Date.now();
+      setDateOptions(createDateOptions(now));
+      setMinimumOrderTime(now);
+    };
+    const timer=window.setTimeout(refresh,0);
+    const interval=window.setInterval(refresh,30000);
+    window.addEventListener("focus",refresh);
+    return () => {window.clearTimeout(timer);window.clearInterval(interval);window.removeEventListener("focus",refresh);};
   }, []);
 
   useEffect(() => {
@@ -448,11 +424,10 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   const availableTimeOptions = useMemo(() => {
     if (!details.eventDate) return [];
 
-    const selectedDate = new Date(`${details.eventDate}T12:00:00`);
-    return selectedDate.getDay() === 0
-      ? sundayTimeOptions
-      : weekdayTimeOptions;
-  }, [details.eventDate]);
+    const selectedDate = new Date(`${details.eventDate}T12:00:00Z`);
+    return (selectedDate.getUTCDay() === 0 ? sundayTimeOptions : weekdayTimeOptions)
+      .filter(time=>allowedOrderTime(details.eventDate,time,minimumOrderTime||Date.now()));
+  }, [details.eventDate,minimumOrderTime]);
 
   const bemCasadoQuantity = Number(giftChoices.bemCasadoQty);
   const bemCasadoValid = Number.isSafeInteger(bemCasadoQuantity) && bemCasadoQuantity >= 12 && bemCasadoQuantity % 12 === 0;
@@ -628,9 +603,9 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
     const date = params.get("data") || "";
     const time = params.get("hora") || "";
     if (date && createDateOptions().some(option => option.value === date)) {
-      const times = new Date(`${date}T12:00:00`).getDay() === 0 ? sundayTimeOptions : weekdayTimeOptions;
-      setDetails(current => ({ ...current, eventDate: date, eventTime: times.includes(time) ? time : "" }));
-      if (time && !times.includes(time)) invalid = true;
+      const validTime=allowedOrderTime(date,time);
+      setDetails(current => ({ ...current, eventDate: date, eventTime: validTime ? time : "" }));
+      if (time && !validTime) invalid = true;
     } else if (date || time) invalid = true;
     const service = params.get("entrega");
     if (service === "sim" || service === "nao") {
@@ -1286,17 +1261,13 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   const submitOrderDirectly = async () => {
     if (ordersClosed() && cart.some(item => item.id.startsWith("natal-"))) { setCheckoutStep(0); setToast(ORDERS_CLOSED_MESSAGE); return; }
     if (cart.length === 0) { setCheckoutStep(0); setToast("Adicione pelo menos um item ao pedido"); return; }
-    if (!customer.name.trim() || !customer.phone.trim()) { setCheckoutStep(2); setToast("Preencha nome e WhatsApp para continuar"); return; }
+    if (!preview && (!customer.name.trim() || !customer.phone.trim())) { setCheckoutStep(2); setToast("Preencha nome e WhatsApp para continuar"); return; }
+    if (preview && delivery.service!=="Retirada") {setCheckoutStep(2);setToast("Nesta etapa, teste somente a retirada.");return;}
     if (!details.eventDate || !details.eventTime) { setCheckoutStep(1); setToast("Informe a data e o horário da encomenda"); return; }
     if (delivery.service === "Entrega" && (cleanCep(delivery.cep).length !== 8 || !delivery.number.trim() || !delivery.city.trim() || !delivery.state.trim())) { setCheckoutStep(2); setToast("Informe o CEP e o número para preencher o endereço da entrega"); return; }
     if (delivery.service === "Entrega" && !validQuote) { setCheckoutStep(2); setToast("Aguarde o cálculo da entrega antes de continuar"); return; }
     if (!paymentMethod) { setCheckoutStep(3); setToast("Escolha Pix ou cartão para continuar"); return; }
-    const selectedDateTime = new Date(`${details.eventDate}T${details.eventTime}:00`);
-    const eventMinutes = selectedDateTime.getHours() * 60 + selectedDateTime.getMinutes();
-    const isSunday = selectedDateTime.getDay() === 0;
-    const sundayHours = (eventMinutes >= 420 && eventMinutes <= 510) || (eventMinutes >= 750 && eventMinutes <= 960);
-    const weekdayHours = eventMinutes >= 480 && eventMinutes <= 1080;
-    if ((isSunday && !sundayHours) || (!isSunday && !weekdayHours)) { setCheckoutStep(1); setToast(isSunday ? "Aos domingos: 07:00–08:30 ou 12:30–16:00" : "De segunda a sábado: 08:00–18:00"); return; }
+    if (!allowedOrderTime(details.eventDate,details.eventTime)) { setCheckoutStep(1); setToast(NOTICE_MESSAGE); return; }
     setOrderSubmitting(true);
     const orderCode = `BB-${Date.now().toString().slice(-6)}`;
     try {
@@ -1304,7 +1275,8 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          orderCode, name: customer.name.trim(), phone: customer.phone.trim(),
+          orderCode, name: preview ? 'Cliente fictício — checkout' : customer.name.trim(), phone: preview ? '31900000000' : customer.phone.trim(),
+          ...(preview?{testCheckout:true}:{}),
           eventDate: details.eventDate, eventTime: details.eventTime, service: delivery.service,
           address: delivery.service === "Entrega" ? formattedAddress : ORIGIN,
           items: cart.map((item) => ({ id: item.id, name: item.name, variant: item.variant, type: item.type, quantity: item.qty, totalCents: Math.round(cartItemTotal(item) * 100) })),
@@ -1330,8 +1302,8 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       // A solicitação foi registrada na planilha/agenda. Não é necessário copiar ou enviar mensagem manualmente pelo WhatsApp.
       setLastSubmittedOrder({
         orderCode: submittedOrderCode,
-        name: customer.name.trim(),
-        phone: customer.phone.trim(),
+        name: preview ? 'Cliente fictício — checkout' : customer.name.trim(),
+        phone: preview ? '31900000000' : customer.phone.trim(),
         eventDate: details.eventDate,
         eventTime: details.eventTime,
         service: delivery.service,
@@ -2650,8 +2622,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                       />
                     </label>
                     <p className="form-hint full-field order-deadline-hint">
-                      <strong>Atenção ao agendamento:</strong> você pode selecionar qualquer
-                      data disponível no calendário e finalizar a solicitação do pedido.
+                      <strong>Atenção ao agendamento:</strong> o site disponibiliza somente datas e horários com no mínimo 72 horas de antecedência.
                       A data e o horário não ficam reservados automaticamente.
                       <br />
                       <strong>Todos os pedidos precisam de 72 horas de antecedência.</strong>
@@ -2659,9 +2630,8 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                       <strong>Segunda a sábado:</strong> 08:00 às 18:00 ·{" "}
                       <strong>Domingo:</strong> 07:00 às 08:30 e 12:30 às 16:00.
                       <br />
-                      Mesmo que o prazo de antecedência ou a disponibilidade não sejam atendidos,
-                      o pedido poderá ser enviado. A confirmação será feita após
-                      a conferência da agenda e das regras de produção.
+                      Pedidos com menos de 72 horas não podem ser enviados pelo site.
+                      A confirmação continua sujeita à conferência da agenda e das regras de produção.
                     </p>
                   </div>
                 </section>
@@ -2672,14 +2642,15 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                   <div className="step-title">
                     <span>Etapa 3</span>
                     <h3>Cadastro e recebimento</h3>
-                    {preview && <p>Ambiente de testes. Use apenas dados fictícios. <a href="/central" target="_blank" rel="noopener">Entre ou crie sua conta</a> em outra aba antes de concluir e depois volte aqui.</p>}
+                    {preview && <p>Teste do checkout conectado à central. <a href="/central" target="_blank" rel="noopener">Entre com seu acesso administrativo</a> em outra aba e volte aqui. O cliente é fictício e não haverá pagamento. Nesta fase, somente retirada.</p>}
                   </div>
                   <div className="form-grid">
                     <label className="full-field">
                       Nome completo *
                       <input
                         type="text"
-                        value={customer.name}
+                        readOnly={preview}
+                        value={preview ? "Cliente fictício — checkout" : customer.name}
                         onChange={(event) =>
                           setCustomer((current) => ({ ...current, name: event.target.value }))
                         }
@@ -2690,7 +2661,8 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                       WhatsApp *
                       <input
                         type="tel"
-                        value={customer.phone}
+                        readOnly={preview}
+                        value={preview ? "31900000000" : customer.phone}
                         onChange={(event) =>
                           setCustomer((current) => ({ ...current, phone: event.target.value }))
                         }
@@ -2715,6 +2687,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                     <button
                       type="button"
                       className={delivery.service === "Entrega" ? "active" : ""}
+                      disabled={preview}
                       onClick={() =>
                         setDelivery((current) => ({
                           ...current,
@@ -3020,7 +2993,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                       </button>
                     </div>
                   )}
-                  {paymentMethod === "Cartão" && (
+                  {!preview && paymentMethod === "Cartão" && (
                     <div className="selected-payment-details card-selected">
                       <span>Cartão de crédito</span>
                       <strong>Pagamento por link seguro</strong>
@@ -3111,7 +3084,10 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                     type="button"
                     className="next-button"
                     disabled={checkoutStep === 0 && cart.length === 0}
-                    onClick={() => setCheckoutStep((step) => Math.min(3, step + 1))}
+                    onClick={() => {
+                      if(checkoutStep===1&&!allowedOrderTime(details.eventDate,details.eventTime)){setToast(NOTICE_MESSAGE);return;}
+                      setCheckoutStep((step) => Math.min(3, step + 1));
+                    }}
                   >
                     Continuar
                   </button>
@@ -3124,7 +3100,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                   >
                     {orderSubmitting
                       ? "Salvando cadastro..."
-                      : "Enviar pedido"}
+                      : preview ? "Enviar pedido de teste" : "Enviar pedido"}
                   </button>
                 )}
               </div>
@@ -3137,7 +3113,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
         <div className="payment-notice-overlay" role="dialog" aria-modal="true" aria-label="Solicitação recebida">
           <div className="payment-notice-modal customer-portal-modal">
             <span>Solicitação recebida</span>
-            <h2>Recebemos sua encomenda!</h2>
+            <h2>{preview?'Pedido de teste registrado na central!':'Recebemos sua encomenda!'}</h2>
             <p>
               Obrigada, {lastSubmittedOrder.name}! Sua solicitação <strong>{lastSubmittedOrder.orderCode}</strong> foi registrada.
             </p>

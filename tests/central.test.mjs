@@ -7,9 +7,9 @@ import {list,change,takeMessage} from '../central/store.mjs';
 import {current,auth,sameSite} from '../central/auth.mjs';
 import {stageTask} from '../central/import.mjs';
 const hook=registerHooks({resolve(name,ctx,next){
-  return next(name.startsWith('../app/catalogo/')?name+'.ts':name,ctx);
+  return next(name.startsWith('../app/catalogo/')||name==='../app/natal/deadline'?name+'.ts':name,ctx);
 }});
-const {receive,appointment}=await import('../central/orders.mjs');
+const {receive,appointment,receiveWebsiteTest}=await import('../central/orders.mjs');
 hook.deregister();
 const c={uid:'c',role:'cliente'},admin={uid:'a',role:'admin'},driver={uid:'d',role:'entregador'};
 function database(t){
@@ -31,16 +31,17 @@ test('72 horas exatas, fuso BH, datas impossíveis e intervalo de domingo',()=>{
   assert.throws(()=>appointment('2035-01-14','10:00',0));
   assert.throws(()=>appointment(order.eventDate,'11:45',0));
 });
-test('checkout repetido, agenda, urgência e titularidade',async t=>{
+test('checkout repetido, agenda, bloqueio de urgência e titularidade',async t=>{
   const sql=database(t);
-  const submit=()=>receive(sql,c,order,{connected:true,busy:[{start:new Date(moment).toISOString(),end:new Date(moment+1000).toISOString()}]},moment-3600000);
+  await assert.rejects(receive(sql,c,order,null,moment-3600000),/72 horas/);
+  const submit=()=>receive(sql,c,order,{connected:true,busy:[{start:new Date(moment).toISOString(),end:new Date(moment+1000).toISOString()}]},moment-72*3600000);
   assert.equal(await submit(),await submit());
   const {orders}=await list(sql,admin);
   assert.equal(orders.length,1);
   const profiles=await sql('SELECT * FROM customer_profiles');
   assert.equal(profiles.length,1);assert.equal(profiles[0].phone,'5531000000000');
   assert.equal(JSON.parse(orders[0].details).customerId,profiles[0].id);
-  assert.match(orders[0].review,/72 h.*Conflito/);
+  assert.match(orders[0].review,/Conflito/);
   assert.equal((await list(sql,{...c,uid:'outro'})).orders.length,0);
   assert.equal((await list(sql,c)).orders.length,1);
   assert.equal((await list(sql,driver)).orders.length,0);
@@ -161,4 +162,31 @@ test('prévia permite apenas emails convidados e bloqueia cadastro e recuperaç�
   for(const action of ['recuperar','cadastrar','entrar']){
     await assert.rejects(auth({email:'b@example.test',action,password:'test_only'}),e=>e.status===403);
   }
+});
+
+test('checkout de homologação grava na central com admin sem vínculo falso, sem duplicação e sem avisos',async t=>{
+ const sql=database(t);
+ const b={...order,testCheckout:true,name:'Cliente fictício — checkout',phone:'31900000000',service:'Retirada',address:'',totalCents:16490,summary:{deliveryCents:0,pixDiscountCents:0,couponDiscountCents:0,depositCents:9894}};
+ const time=moment-72*3600000;
+ await assert.rejects(receiveWebsiteTest(sql,driver,b,time),e=>e.status===403);
+ await assert.rejects(receiveWebsiteTest(sql,admin,{...b,testCheckout:false},time));
+ await assert.rejects(receiveWebsiteTest(sql,admin,{...b,name:'Outro nome'},time));
+ await assert.rejects(receiveWebsiteTest(sql,admin,b,time+1),/72 horas/);
+ await assert.rejects(receiveWebsiteTest(sql,admin,{...b,service:'Entrega'},time));
+ const code=await receiveWebsiteTest(sql,admin,b,time);
+ assert.equal(await receiveWebsiteTest(sql,admin,b,time),code);
+ const [o]=(await list(sql,admin)).orders;
+ assert.equal(o.source,'site-simulacao');assert.equal(o.stage,'analise');assert.equal(o.uid,null);assert.equal(o.total,16490);assert.equal(o.paid,0);assert.equal((await list(sql,admin)).orders.length,1);
+ assert.equal((await sql('SELECT * FROM notices')).length,0);
+ assert.equal((await list(sql,driver)).orders.length,0);
+});
+test('Natal no checkout: preço e opção oficiais, prazo de 72h e encerramento',async t=>{
+ const sql=database(t);
+ const b={...order,testCheckout:true,name:'Cliente fictício — checkout',phone:'31900000000',service:'Retirada',address:'',eventDate:'2026-12-24',eventTime:'15:00',items:[{id:'natal-Mini chocotones',name:'Natal · Mini chocotones',variant:'Dois Amores · 120 g',type:'gift',quantity:1,totalCents:3790}],totalCents:3790,summary:{deliveryCents:0,pixDiscountCents:0,couponDiscountCents:0,depositCents:2274}};
+ const n=Date.parse('2026-12-13T10:45:00-03:00');
+ await assert.rejects(receiveWebsiteTest(sql,admin,{...b,items:[{...b.items[0],variant:'Inexistente'}]},n));
+ await assert.rejects(receiveWebsiteTest(sql,admin,{...b,items:[{...b.items[0],totalCents:1}]},n));
+ await assert.rejects(receiveWebsiteTest(sql,admin,b,Date.parse('2026-12-18T18:00:00-03:00')),/Natal/);
+ await receiveWebsiteTest(sql,admin,b,n);
+ assert.equal((await list(sql,admin)).orders[0].total,3790);
 });
