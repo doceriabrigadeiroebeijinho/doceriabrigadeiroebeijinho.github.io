@@ -1,0 +1,13 @@
+name: Bloqueio de antecedência
+on:
+  push:
+    branches: ['main','correcao/prazo-72h']
+jobs:
+  prazo:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test tests/prazo.test.mjs tests/whatsapp-webhook.test.mjs

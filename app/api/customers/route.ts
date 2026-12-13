@@ -1,5 +1,6 @@
 import { ordersClosed, ORDERS_CLOSED_MESSAGE } from "../../natal/deadline";
 import { NextResponse } from "next/server";
+import { allowedOrderTime, NOTICE_MESSAGE } from "../../catalogo/prazo";
 
 type OrderRequestBody = {
   orderCode?: string;
@@ -596,6 +597,10 @@ export async function POST(request: Request) {
         },
         { status: 400 },
       );
+    }
+
+    if (!allowedOrderTime(eventDate,eventTime)) {
+      return NextResponse.json({success:false,error:NOTICE_MESSAGE},{status:400});
     }
 
     const generatedOrderCode =
