@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react';
 import Planner from './Planner';
 import Intake from './Intake';
+import Conversation from './Conversation';
 const money=n=>(Number(n||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const reais=n=>Number.isSafeInteger(n)?(n/100).toFixed(2):'';
 function cents(s){if(!/^\d+(\.\d{1,2})?$/.test(String(s)))throw new Error('Informe valores em reais com até duas casas decimais.');return Math.round(Number(s)*100);}
@@ -51,7 +52,8 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
     <div className="bb-head"><h2>Gestão administrativa</h2><button type="button" className="soft" onClick={()=>{void load();void onRefresh()}}>Atualizar dados</button></div>
     <p>Ambiente de homologação. Use somente dados fictícios ou autorizados para testes.</p>
     {error&&<p role="alert" className="bb-alert">{error}</p>}{message&&<p role="status">{message}</p>}
-    <nav className="bb-actions" aria-label="Módulos administrativos">{[['entrada','Entradas automáticas'],['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores'],['agenda','Agenda'],['producao','Produção']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} onClick={()=>{setTab(k);setSearch('')}}>{label}</button>)}</nav>
+    <nav className="bb-actions" aria-label="Módulos administrativos">{[['entrada','Entradas automáticas'],['atendimento','Atendimento'],['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores'],['agenda','Agenda'],['producao','Produção']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} onClick={()=>{setTab(k);setSearch('')}}>{label}</button>)}</nav>
+    {info&&tab==='atendimento'&&<Conversation api={api} onRefresh={async()=>{await load();await onRefresh()}} onOpenOrder={onOpenOrder}/>}
     {info&&tab==='entrada'&&<Intake orders={orders} busy={busy} save={save} onOpenOrder={onOpenOrder}/>}
     {info&&['agenda','producao'].includes(tab)&&<Planner key={tab} mode={tab==='producao'?'production':'agenda'} api={api} revision={orderVersions} onOpenOrder={onOpenOrder}/>}
     {info&&tab==='entregadores'&&<>

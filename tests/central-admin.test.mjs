@@ -198,3 +198,34 @@ test('entrada automática simulada: cliente vinculado, preço de catálogo, anex
  const site=await adminAction(sql,admin,{...b,channel:'site',requestId:'a0000000-0000-4000-8000-000000000002'},now);
  assert.notEqual(site.code,code);assert.equal((await adminOverview(sql,admin)).customers[0].order_count,2);
 });
+
+test('conversa simulada coleta itens, calcula preço, responde dúvidas e só grava após confirmação',async t=>{
+ const sql=db(t),base={action:'conversaSimular',requestId:'b0000000-0000-4000-8000-000000000001'};
+ const msgs=['Docinhos','Brigadeiro','100','Branca','Não','Cliente Teste','15/01/2035','15:00','Retirada','Pix','Sem observações'];
+ await assert.rejects(adminAction(sql,client,{...base,messages:[]},now),e=>e.status===403);
+ const preview=await adminAction(sql,admin,{...base,messages:['Qual o prazo?',...msgs]},now);
+ assert.equal(preview.status,'collecting');assert.match(preview.transcript.at(-1).text,/Sinal de 60%/);assert.equal((await list(sql,admin)).orders.length,0);
+ const result=await adminAction(sql,admin,{...base,messages:[...msgs,'Confirmar']},now);
+ assert.equal(result.status,'ready');assert.ok(result.code);
+ const [o]=(await list(sql,admin)).orders;assert.equal(o.total,15995);assert.equal(o.deposit,9597);assert.equal(o.paid,0);assert.equal(o.stage,'analise');assert.equal(o.uid,null);
+ assert.equal((await adminAction(sql,admin,{...base,messages:[...msgs,'Confirmar']},now)).code,result.code);
+ assert.equal((await list(sql,admin)).orders.length,1);assert.equal((await sql('SELECT * FROM notices')).length,0);
+});
+test('conversa encaminha urgência, entrega sem frete e personalização, com pendências separadas',async t=>{
+ const sql=db(t),base={action:'conversaSimular',requestId:'b0000000-0000-4000-8000-000000000002'},prefix=['Docinhos','Brigadeiro','25','Branca','Não','Teste'];
+ const urgent=await adminAction(sql,admin,{...base,messages:[...prefix,'11/01/2035','10:00','Confirmar']},now);
+ assert.equal(urgent.status,'handoff');assert.match(urgent.reason,/72 horas/);
+ const delivery=await adminAction(sql,admin,{...base,requestId:'b0000000-0000-4000-8000-000000000003',messages:[...prefix,'15/01/2035','15:00','Entrega','30000-000','Rua fictícia 10']},now);
+ assert.match(delivery.reason,/Frete/);
+ const cake=await adminAction(sql,admin,{...base,requestId:'b0000000-0000-4000-8000-000000000004',messages:['Bolo','Bolo P','Branca','Clássico','Brigadeiro com Ninho','Outra decoração']},now);
+ assert.equal(cake.status,'handoff');
+ assert.equal((await list(sql,admin)).orders.length,0);assert.equal((await sql('SELECT * FROM handoffs')).length,0);
+ const {handoffs}=await adminAction(sql,admin,{action:'conversaPendencias'},now);assert.equal(handoffs.length,3);
+ await adminAction(sql,admin,{action:'conversaResolver',id:urgent.handoff,checked:true},now);
+ assert.equal((await adminAction(sql,admin,{action:'conversaPendencias'},now)).handoffs.length,2);
+});
+test('conversa monta bolo e doces em um orçamento, sem confiar em valores digitados',async t=>{
+ const sql=db(t),b={action:'conversaSimular',requestId:'b0000000-0000-4000-8000-000000000005',messages:['Bolo','Bolo P','Branca','Clássico','Brigadeiro com Ninho','Sem adicional','Sim','Docinhos','Brigadeiro','25','Branca','Não','Teste','15/01/2035','15:00','Retirada','Cartão','Sem observações','Confirmar']};
+ const result=await adminAction(sql,admin,b,now);assert.equal(result.status,'ready');
+ const [o]=(await list(sql,admin)).orders;assert.equal(JSON.parse(o.details).items.length,2);assert.ok(o.total>0);assert.equal(o.paid,0);
+});

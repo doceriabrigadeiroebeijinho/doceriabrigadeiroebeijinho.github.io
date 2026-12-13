@@ -40,3 +40,7 @@
 .bb-hub .bb-planner-day{margin:18px 0;border-top:1px solid #ecdfd5;padding-top:8px}.bb-hub .bb-planner-order{border:1px solid #ecdfd5;border-radius:12px;padding:12px;margin:8px 0}.bb-hub .bb-print-sheet{border:2px solid #7b3041;border-radius:12px;padding:18px;margin:20px 0}
 .bb-hub .bb-print-sheet .bb-item,.bb-hub .bb-planner-order .bb-item{white-space:pre-wrap}
 @media print{body:has(.bb-print-sheet) *{visibility:hidden}body:has(.bb-print-sheet) .bb-print-sheet,body:has(.bb-print-sheet) .bb-print-sheet *{visibility:visible}body:has(.bb-print-sheet) .bb-print-sheet{position:absolute;left:0;top:0;width:100%;margin:0;padding:12mm;border:0;background:white;color:black;box-sizing:border-box}body:has(.bb-print-sheet) .bb-no-print{display:none!important}}
+
+.bb-hub .bb-chat{max-height:480px;overflow:auto;background:#f5efe8;border-radius:14px;padding:12px;margin:12px 0;display:flex;flex-direction:column;gap:10px}
+.bb-hub .bb-chat-message{padding:9px 13px;border-radius:12px;max-width:90%;white-space:pre-wrap;background:white;align-self:flex-start}
+.bb-hub .bb-chat-customer{background:#e7eddf;align-self:flex-end}.bb-hub .bb-chat-message small{font-weight:700;color:#743242}.bb-hub .bb-chat-form{display:flex;align-items:end;gap:8px}.bb-hub .bb-chat-form label{flex:1;margin:8px 0}.bb-hub .bb-chat-form button{margin-bottom:8px}

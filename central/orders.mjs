@@ -14,7 +14,7 @@ export function appointment(date,time,now){
   return {at,urgent:Date.parse(at)-now<72*3600000};
 }
 
-function product(item) {
+export function catalogAmount(item) {
   const {id,quantity:q,name,variant:v,type}=item;
   if(!Number.isSafeInteger(q)||q<1||q>10000||typeof v!=='string'||v.length>500) fail('Item inválido.');
   const group=sweetGroups.find(g=>g.type===type && g.items.some(s=>s.id===id && s.name===name));
@@ -47,7 +47,12 @@ function product(item) {
     if(id==='cupcake' && item.totalCents===Math.round((price+0.5)*q*100)) price+=0.5;
   } else fail('Produto fora do catálogo de testes. Solicite atendimento.');
   const amount=q*price;
-  if(Math.round(amount*100)!==item.totalCents) fail('Preço divergente. Atualize o carrinho.');
+  if(!Number.isFinite(amount)||amount<=0)fail('Preço indisponível. Solicite atendimento.');
+  return amount;
+}
+function product(item){
+  const amount=catalogAmount(item);
+  if(Math.round(amount*100)!==item.totalCents)fail('Preço divergente. Atualize o carrinho.');
   return amount;
 }
 
@@ -85,13 +90,14 @@ async function storeIntake(sql,user,b,agenda,now,simulation=null){
   const details=JSON.stringify({items:b.items,paymentMethod:b.paymentMethod,summary:b.summary,personalization:b.personalization});
   if(details.length>30000) fail('Pedido muito longo.');
   const code=simulation?'SIM-'+digest(user.uid+':'+simulation.requestId).slice(0,24):'T-'+digest(JSON.stringify([user.uid,at,name,phone,b.service,address,details])).slice(0,20);
+  const fingerprint=simulation?digest(JSON.stringify([name,phone,at,b.service,address,details,simulation.attachments])):null;
   const [existing]=await sql('SELECT code,source,event_at,details FROM orders WHERE code=?',code);
   if(existing){
-    if(simulation&&(existing.source!==simulation.source||existing.event_at!==at))fail('Simulação já utilizada com outros dados.',409);
+    if(simulation&&(existing.source!==simulation.source||existing.event_at!==at||(JSON.parse(existing.details).intakeFingerprint&&JSON.parse(existing.details).intakeFingerprint!==fingerprint)))fail('Simulação já utilizada com outros dados.',409);
     return code;
   }
   const customerId=await captureProfile(sql,{name,phone,address,actor:user.uid});
-  const merged={...JSON.parse(details),customerId,...(simulation?{simulation:true,incomingAttachments:simulation.attachments}: {})};
+  const merged={...JSON.parse(details),customerId,...(simulation?{simulation:true,intakeFingerprint:fingerprint,incomingAttachments:simulation.attachments}: {})};
   if(simulation)flags.unshift('SIMULAÇÃO — nenhum cliente ou WhatsApp real');
   if(simulation?.attachments?.some(a=>a.kind==='payment'))flags.push('Comprovante simulado não representa pagamento recebido');
   await sql(`INSERT INTO orders(code,uid,source,name,phone,event_at,service,address,details,total,deposit,review,actor)
@@ -114,4 +120,9 @@ export async function simulateIntake(sql,user,input,now=Date.now()){
     summary:{deliveryCents:0,couponDiscountCents:0,pixDiscountCents:Math.round(pix*100),depositCents:Math.round(price*.6*100)}};
   const attachments=[{kind:'reference',status:'simulated',label:'Foto de referência (simulada)'},{kind:'payment',status:'simulated',label:'Comprovante Pix (simulado; não verificado)'}];
   return {code:await storeIntake(sql,user,order,null,now,{requestId:input.requestId,source:input.channel+'-simulacao',attachments})};
+}
+
+export async function saveConversationIntake(sql,user,order,requestId,now=Date.now()){
+  if(user?.role!=='admin'||typeof requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(requestId))fail('Simulação inválida.',403);
+  return storeIntake(sql,user,order,null,now,{requestId,source:'whatsapp-simulacao',attachments:[]});
 }

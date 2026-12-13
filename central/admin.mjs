@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {fail,digest,localCourier,LOCAL_COURIER_UID} from './store.mjs';
 import {configureCourier,courierDefaults} from './courier.mjs';
 import {appointment,simulateIntake} from './orders.mjs';
+import {conversationAction} from './conversation.mjs';
 import {period} from './planner.mjs';
 import {requireInvitation} from './auth.mjs';
 
@@ -44,6 +45,7 @@ export async function adminOverview(sql,user){
 
 export async function adminAction(sql,user,b,now=Date.now()){
   adminOnly(user);
+  if(['conversaSimular','conversaPendencias','conversaResolver'].includes(b.action))return conversationAction(sql,user,b,now);
   if(b.action==='simularEntrada')return simulateIntake(sql,user,b,now);
   if(b.action==='agendaConsultar'){
     let range;
