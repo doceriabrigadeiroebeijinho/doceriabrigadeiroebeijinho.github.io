@@ -48,7 +48,7 @@ export async function adminOverview(sql,user){
 /** @param {any} sql @param {any} user @param {any} b @param {number} [now] @param {((cep:string,number:string)=>Promise<any>)|null} [quoteProvider] */
 export async function adminAction(sql,user,b,now=Date.now(),quoteProvider=null){
   adminOnly(user);
-  if(['calendarioSimular','calendarioBloquear','calendarioDesbloquear'].includes(b.action))return calendarAction(sql,user,b);
+  if(['calendarioSimular','calendarioBloquear','calendarioDesbloquear','calendarioSincronizar'].includes(b.action))return calendarAction(sql,user,b);
   if(['migracaoListar','migracaoDetalhe','migracaoPreparar','migracaoPreparados','migracaoLote','migracaoResumo'].includes(b.action))return migrationAction(sql,user,b);
   if(['conversaSimular','conversaPendencias','conversaResolver'].includes(b.action))return conversationAction(sql,user,b,now,quoteProvider);
   if(b.action==='simularEntrada')return simulateIntake(sql,user,b,now);

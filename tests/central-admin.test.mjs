@@ -353,3 +353,23 @@ test('bloqueio de agenda fictício impede checkout sobreposto e não altera pedi
  await adminAction(sql,admin,{action:'calendarioDesbloquear',id,checked:true},now);
  assert.equal(await isCalendarBlocked(sql,'2035-01-15T15:00:00-03:00'),false);
 });
+
+test('sincronização externa isolada: pedido fictício confirmado, falha, repetição e atualização de horário',async t=>{
+ const {calendarAction}=await import('../central/calendar-sync.mjs');
+ const sql=db(t),{code}=await adminAction(sql,admin,{action:'simularEntrada',channel:'site',requestId:'d1000000-0000-4000-8000-000000000001',date:'2035-01-15'},now);
+ const b={action:'calendarioSincronizar',code,checked:true};let calls=0;
+ const provider=async op=>{calls++;assert.equal(op.kind,'upsert');assert.match(op.event.summary,/^\[TESTE\]/);assert.doesNotMatch(JSON.stringify(op),/31900000000|Cliente fictício/);if(calls===1)throw Error('Falha');return {ok:true,eventId:op.id}};
+ await assert.rejects(calendarAction(sql,admin,b,provider,true));
+ await change(sql,admin,{code,version:0,action:'aprovar',checked:true});
+ await change(sql,admin,{code,version:1,action:'entrada',checked:true,paid:9597});
+ await assert.rejects(calendarAction(sql,admin,b,provider,false));
+ await assert.rejects(calendarAction(sql,driver,b,provider,true),e=>e.status===403);
+ assert.equal(calls,0);
+ assert.equal((await calendarAction(sql,admin,b,provider,true)).status,'error');
+ assert.equal((await calendarAction(sql,admin,b,provider,true)).status,'synced');
+ assert.equal((await calendarAction(sql,admin,b,provider,true)).status,'unchanged');
+ assert.equal(calls,2);
+ await sql("UPDATE orders SET event_at=?,version=version+1 WHERE code=?",'2035-01-15T16:00:00-03:00',code);
+ assert.equal((await calendarAction(sql,admin,b,provider,true)).status,'synced');assert.equal(calls,3);
+ const [r]=await sql('SELECT state,attempts FROM calendar_test_sync');assert.equal(r.state,'synced');assert.equal(r.attempts,3);
+});
