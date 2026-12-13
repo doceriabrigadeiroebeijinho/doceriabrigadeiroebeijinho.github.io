@@ -4,6 +4,7 @@ import {contactGroups,searchRows} from '../../central/clickup-directory.mjs';
 import {ImportedDetails} from './Migration';
 
 const dateLabel=at=>at?at.slice(0,10).split('-').reverse().join('/')+' às '+at.slice(11,16):'Data a conferir';
+const count=(n,label)=>n+' '+label+(n===1?'':'s');
 const brl=amount=>Number.isInteger(amount)?(amount/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}):'Valor a conferir';
 function OrderEntry({row,api}){
  const t=row.task;
@@ -33,7 +34,7 @@ export default function ImportedDirectory({api,mode,search,revision}){
  return <section className="bb-import-list">
   <div className="bb-head">
    <h2>{clients?'Clientes do ClickUp':'Pedidos do ClickUp'}</h2>
-   <span>{clients?groups.length+' contatos · ':''}{matches.length} pedidos · {files} comandas</span>
+   <span>{clients?count(groups.length,'contato')+' · ':''}{count(matches.length,'pedido')} · {count(files,'comanda')}</span>
   </div>
   <p>Histórico para consulta. Abra uma linha para conferir os dados e a comanda. Os pagamentos ainda precisam de conferência.</p>
   {!clients&&<label>Exibir pedidos importados<select value={stage} onChange={e=>setStage(e.target.value)}>
@@ -44,7 +45,7 @@ export default function ImportedDirectory({api,mode,search,revision}){
   </select></label>}
   {!matches.length&&<p>Nenhum resultado no histórico para essa busca.</p>}
   {clients?groups.map(g=><details key={g.key} className="bb-import-contact">
-    <summary><strong>{g.name}</strong> · {g.phone||'Telefone a conferir'} · {g.rows.length===1?'1 pedido':g.rows.length+' pedidos'}</summary>
+    <summary><strong>{g.name}</strong> · {g.phone||'Telefone a conferir'} · {count(g.rows.length,'pedido')}</summary>
     {g.rows.map(r=><OrderEntry key={r.task.id} row={r} api={api}/>)}
    </details>):matches.map(r=><OrderEntry key={r.task.id} row={r} api={api}/>)}
   {rows.length===100&&<p>A consulta mostra as 100 cópias mais recentes.</p>}
