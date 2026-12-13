@@ -318,3 +318,38 @@ test('lote consulta detalhes apenas da lista, limita cinco, protege paginação 
  const end=await readClickup({kind:'batch',page:0,offset:5,signature:r.signature},fetcher);assert.equal(end.tasks[0].id,'f');assert.equal(end.nextOffset,null);
  ids=['a','c','b','d','e','f'];await assert.rejects(readClickup({kind:'batch',page:0,offset:5,signature:r.signature},fetcher),e=>e.status===409);
 });
+
+test('prévia Google Agenda: só pedidos confirmados, evento estável, alteração e histórico',async t=>{
+ const sql=db(t),id=await customer(sql),b=order(id),{code}=await adminAction(sql,admin,b,now);
+ const req={action:'calendarioSimular',date:b.eventDate,view:'day'};
+ await assert.rejects(adminAction(sql,driver,req,now),e=>e.status===403);
+ assert.equal((await adminAction(sql,admin,req,now)).events.length,0);
+ await change(sql,admin,{code,version:0,action:'aprovar',checked:true});
+ assert.equal((await adminAction(sql,admin,req,now)).events.length,0);
+ await adminAction(sql,admin,payment(code,1,5820),now);
+ const initial=(await adminAction(sql,admin,req,now)).events;
+ assert.equal(initial.length,1);assert.equal(initial[0].start.dateTime,'2035-01-15T18:00:00.000Z');
+ assert.match(initial[0].description,/2 × Bolo/);
+ assert.doesNotMatch(JSON.stringify(initial),/31900000000|5820/);
+ const {calendarOperations}=await import('../central/calendar-sync.mjs');
+ assert.equal(calendarOperations(initial,[])[0].kind,'create');
+ assert.deepEqual(calendarOperations(initial,initial),[]);
+ await adminAction(sql,admin,{...b,action:'pedidoEditar',code,version:2,eventTime:'16:00',checked:true},now);
+ const edited=(await adminAction(sql,admin,req,now)).events;
+ assert.equal(edited[0].id,initial[0].id);assert.equal(calendarOperations(edited,initial)[0].kind,'update');
+ assert.equal(calendarOperations([],edited)[0].kind,'delete');
+ await adminAction(sql,admin,payment(code,3,3880),now);
+ assert.deepEqual(calendarOperations((await adminAction(sql,admin,req,now)).events,edited),[]);
+});
+test('bloqueio de agenda fictício impede checkout sobreposto e não altera pedidos existentes',async t=>{
+ const sql=db(t),{isCalendarBlocked}=await import('../central/calendar-sync.mjs');
+ const block={action:'calendarioBloquear',date:'2035-01-15',start:'15:00',end:'16:00',checked:true};
+ await assert.rejects(adminAction(sql,admin,{...block,checked:false},now));
+ const {id}=await adminAction(sql,admin,block,now);
+ assert.equal(await isCalendarBlocked(sql,'2035-01-15T14:30:00-03:00'),false);
+ assert.equal(await isCalendarBlocked(sql,'2035-01-15T15:30:00-03:00'),true);
+ assert.equal(await isCalendarBlocked(sql,'2035-01-15T16:00:00-03:00'),false);
+ const r=await adminAction(sql,admin,{action:'calendarioSimular',date:block.date,view:'day'},now);assert.equal(r.blocks.length,1);
+ await adminAction(sql,admin,{action:'calendarioDesbloquear',id,checked:true},now);
+ assert.equal(await isCalendarBlocked(sql,'2035-01-15T15:00:00-03:00'),false);
+});

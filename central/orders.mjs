@@ -1,5 +1,6 @@
 import {fail,digest} from './store.mjs';
 import {captureProfile} from './intake-profile.mjs';
+import {isCalendarBlocked} from './calendar-sync.mjs';
 import {ordersClosed} from '../app/natal/deadline';
 import {natalPrice} from './natal-prices.mjs';
 import {sweetGroups,cakeSizeCatalog,cakeMassPrice,gifts} from '../app/catalogo/dados';
@@ -139,8 +140,9 @@ export async function saveConversationIntake(sql,user,order,requestId,now=Date.n
 export async function receiveWebsiteTest(sql,user,b,now=Date.now()){
  if(!['admin','cliente'].includes(user?.role))fail('Acesso exclusivo de contas autorizadas.',403);
  if(b?.testCheckout!==true)fail('Confirme que este é um pedido fictício.');
- const {urgent}=appointment(b.eventDate,b.eventTime,now);
+ const {at,urgent}=appointment(b.eventDate,b.eventTime,now);
  if(urgent)fail('Pedidos pelo site precisam de no mínimo 72 horas de antecedência.');
+ if(await isCalendarBlocked(sql,at))fail('Horário bloqueado na agenda de testes. Escolha outro horário.',409);
  if(b.service!=='Retirada'||b.summary?.deliveryCents!==0||b.summary?.couponCode==='FRETEGRATIS')fail('Nesta fase, teste apenas retirada sem frete.');
  if(!Array.isArray(b.items)||b.items.length===0||b.items.some(i=>!i||typeof i.id!=='string'||typeof i.name!=='string'||typeof i.variant!=='string'))fail('Confira os itens.');
  const name='Cliente fictício — checkout',phone='31900000000';
