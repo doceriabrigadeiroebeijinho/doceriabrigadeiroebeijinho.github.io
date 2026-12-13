@@ -153,3 +153,30 @@ test('PIN de seis números: validação estrita, cinco tentativas e recuperaçã
  assert.match((await auth(login,sql)).cookie,/HttpOnly; Secure; SameSite=Lax/);
  assert.equal((await sql('SELECT COUNT(*) AS n FROM attempts'))[0].n,0);
 });
+
+test('agenda por dia, semana e mês: limites, isolamento e filtro de produção',async t=>{
+ const {period,production,todayBH,movePeriod}=await import('../central/planner.mjs');
+ assert.deepEqual(period('2026-12-12','week'),{start:'2026-12-07',end:'2026-12-14'});
+ assert.deepEqual(period('2026-12-12','month'),{start:'2026-12-01',end:'2027-01-01'});
+ assert.equal(movePeriod('2026-12-31','month',1),'2027-01-01');
+ assert.equal(todayBH(new Date('2026-12-13T01:00:00Z')),'2026-12-12');
+ assert.throws(()=>period('2026-02-30','day'));
+ const sql=db(t),id=await customer(sql),{code}=await adminAction(sql,admin,order(id),now);
+ const b={action:'agendaConsultar',date:'2035-01-15',view:'day'};
+ await assert.rejects(adminAction(sql,client,b),e=>e.status===403);
+ await assert.rejects(adminAction(sql,driver,b),e=>e.status===403);
+ await assert.rejects(adminAction(sql,admin,{...b,view:'year'}));
+ assert.equal((await adminAction(sql,admin,{...b,date:'2035-01-16'})).orders.length,0);
+ let result=await adminAction(sql,admin,b);
+ assert.equal(result.orders.length,1);assert.equal(result.truncated,false);
+ assert.equal('phone' in result.orders[0],false);assert.equal('address' in result.orders[0],false);
+ assert.equal(production(result.orders).pending.length,0);
+ await change(sql,admin,{code,version:0,action:'aprovar',checked:true});
+ await adminAction(sql,admin,payment(code,1,5820),now);
+ result=await adminAction(sql,admin,b);
+ const p=production(result.orders);assert.equal(p.pending.length,1);assert.deepEqual(p.groups,[{name:'Bolo',variant:'Branco',quantity:2}]);
+ assert.equal(production([...result.orders,...result.orders]).groups[0].quantity,4);
+ assert.equal(production([{...result.orders[0],source:'clickup'}]).review.length,1);
+ await change(sql,admin,{code,version:2,action:'pronto'});
+ assert.equal(production((await adminAction(sql,admin,b)).orders).pending.length,0);
+});

@@ -1,0 +1,3 @@
+# Agenda e produção — homologação
+
+Agenda diária, semanal (segunda a domingo) e mensal, por data da encomenda, com filtros de situação e calendário mensal clicável. Consulta administrativa ao D1 limitada a 1.000 registros por período; avisa se exceder. Produção lista somente stage confirmado e agrega quantidades por nome e variante exatos. Importações ClickUp não estruturadas exigem conferência. Comanda individual para impressão ou PDF local pelo navegador, sem telefone, endereço ou valores. Não calcula insumos, não define data de início de preparo e não armazena fotos/anexos. A localização no painel geral depende dos 500 pedidos já carregados. Sem migração, novos serviços, disparo de mensagens ou alterações de produção.

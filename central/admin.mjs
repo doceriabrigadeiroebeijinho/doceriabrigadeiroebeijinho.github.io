@@ -2,6 +2,7 @@ import {randomUUID} from 'node:crypto';
 import {fail,digest,localCourier,LOCAL_COURIER_UID} from './store.mjs';
 import {configureCourier,courierDefaults} from './courier.mjs';
 import {appointment} from './orders.mjs';
+import {period} from './planner.mjs';
 import {requireInvitation} from './auth.mjs';
 
 const adminOnly=user=>{if(user?.role!=='admin')fail('Acesso exclusivo da administração.',403);};
@@ -43,6 +44,12 @@ export async function adminOverview(sql,user){
 
 export async function adminAction(sql,user,b,now=Date.now()){
   adminOnly(user);
+  if(b.action==='agendaConsultar'){
+    let range;
+    try{range=period(b.date,b.view);}catch{fail('Confira o período da agenda.');}
+    const rows=await sql("SELECT code,source,name,event_at,service,details,stage,version FROM orders WHERE event_at>=? AND event_at<? ORDER BY event_at,code LIMIT 1001",range.start,range.end);
+    return {range,orders:rows.slice(0,1000),truncated:rows.length>1000};
+  }
   if(b.action==='entregadorConfigurar')return configureCourier(sql,user,b);
   if(b.action==='entregadorAcesso'){
     const uid=clean(b.uid,128,true);

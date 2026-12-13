@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import Planner from './Planner';
 const money=n=>(Number(n||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const reais=n=>Number.isSafeInteger(n)?(n/100).toFixed(2):'';
 function cents(s){if(!/^\d+(\.\d{1,2})?$/.test(String(s)))throw new Error('Informe valores em reais com até duas casas decimais.');return Math.round(Number(s)*100);}
@@ -13,7 +14,7 @@ const todayBH=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Sao_Paulo',
 const freshOrder=()=>({requestId:globalThis.crypto.randomUUID(),customerId:'',eventDate:'',eventTime:'',service:'Retirada',address:'',paymentMethod:'Não definido',personalization:'',discount:'0',delivery:'0',reason:'Pedido recebido fora do site',items:[blankItem()]});
 const editable=o=>['analise','entrada','confirmado'].includes(o.stage)&&!o.driver&&(o.stage==='confirmado'||!o.paid);
 const payable=o=>['entrada','confirmado','pronto','rota','concluido','ocorrencia'].includes(o.stage)&&o.paid<o.total;
-export default function AdminTools({orders,onRefresh}){
+export default function AdminTools({orders,onRefresh,onOpenOrder}){
   const [tab,setTab]=useState('pedidos'),[info,setInfo]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[customer,setCustomer]=useState(blankCustomer),[order,setOrder]=useState(null),[payment,setPayment]=useState(null);
   async function load(){try{setInfo(await api());setError('');}catch(e){setError(e.message);}}
   const orderVersions=orders.map(o=>o.code+':'+o.version).join('|');
@@ -49,7 +50,8 @@ export default function AdminTools({orders,onRefresh}){
     <div className="bb-head"><h2>Gestão administrativa</h2><button type="button" className="soft" onClick={()=>{void load();void onRefresh()}}>Atualizar dados</button></div>
     <p>Ambiente de homologação. Use somente dados fictícios ou autorizados para testes.</p>
     {error&&<p role="alert" className="bb-alert">{error}</p>}{message&&<p role="status">{message}</p>}
-    <nav className="bb-actions" aria-label="Módulos administrativos">{[['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} onClick={()=>{setTab(k);setSearch('')}}>{label}</button>)}</nav>
+    <nav className="bb-actions" aria-label="Módulos administrativos">{[['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores'],['agenda','Agenda'],['producao','Produção']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} onClick={()=>{setTab(k);setSearch('')}}>{label}</button>)}</nav>
+    {info&&['agenda','producao'].includes(tab)&&<Planner key={tab} mode={tab==='producao'?'production':'agenda'} api={api} revision={orderVersions} onOpenOrder={onOpenOrder}/>}
     {info&&tab==='entregadores'&&<>
       <h2>Entregador único</h2>
       <p>O acesso é feito com WhatsApp e PIN de 6 números, sem SMS ou e-mail. As entregas sem atribuição são destinadas automaticamente ao entregador quando marcadas como prontas. Nenhuma mensagem é enviada automaticamente.</p>
