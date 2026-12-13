@@ -394,3 +394,27 @@ test('confirmação e pagamento disparam agenda automaticamente sem duplicar nem
  assert.deepEqual(await autoCalendarAfterMutation(sql,admin,{...input,code:'M-123'},provider,true),{});
  assert.equal(calls,2);
 });
+
+
+test('ClickUp: descrição literal e escapada, total antigo, anexos com ponto, sem presumir recebimento',async t=>{
+ const {inspectTask,migrationAction}=await import('../central/migration.mjs');
+ const {digest}=await import('../central/store.mjs');
+ const sql=db(t);
+ const description='# Encomenda BB-456789\n**Status inicial:** orçamento\n**Cliente:** Pessoa Teste\n**WhatsApp:** 31900000000\n**Data solicitada:** 15/01/2035 às 15:00\n**Atendimento:** Entrega\n**Endereço:** Rua de teste\n## Itens\n- 1 × Bolo\n## Valores\n- Total estimado: R$ 100,00\n- Entrada prevista (60%): R$ 60,00\n- Saldo previsto (40%): R$ 40,00\n## Personalização\n- Cor: azul';
+ const markdown_description=description.replace(/#+|[*-]/g,c=>'\\'+c);
+ const task={id:'sample',date_updated:'123',markdown_description,attachments:[{id:'abc.jpg',title:'foto.jpg',url:'https://example.test/private'}]};
+ const p=inspectTask(task);
+ assert.deepEqual(p.missing,[]);assert.equal(p.originalCode,'BB-456789');assert.equal(p.total,10000);assert.equal(p.deposit,6000);assert.equal(p.balance,4000);assert.equal(p.paid,null);assert.equal(p.items,'- 1 × Bolo');assert.equal(p.attachments.length,1);assert.doesNotMatch(JSON.stringify(p),/https:/);
+ assert.deepEqual(inspectTask({...task,description}),p);
+ const old={...p,originalCode:null,name:'',phone:'',at:null,service:'',address:'',items:markdown_description.split('## Itens\n')[1],personalization:markdown_description.split('## Personalização\n')[1],total:null,deposit:null,balance:null,attachments:[],missing:['Código original','Cliente/telefone','Data/horário','Modalidade/endereço','Valores']};
+ const reader=async()=>({tasks:[p],errors:[],scanned:1,nextOffset:null,hasMore:false});
+ const run=()=>migrationAction(sql,admin,{action:'migracaoLote',page:0,offset:0,checked:true},reader);
+ await run();
+ const saved=JSON.stringify(old);
+ await sql('UPDATE clickup_migration_stage SET fingerprint=?,snapshot=? WHERE id=?',digest(saved),saved,p.id);
+ assert.equal((await run()).counts.preparado,1);
+ assert.equal((await run()).counts.duplicado,1);
+ assert.equal((await sql('SELECT snapshot FROM clickup_migration_history'))[0].snapshot,saved);
+ assert.equal((await sql('SELECT snapshot FROM clickup_migration_stage'))[0].snapshot,JSON.stringify(p));
+ assert.equal((await list(sql,admin)).orders.length,0);
+});

@@ -8,22 +8,40 @@ function money(value){
  const n=Number(m[1].replace(/\./g,'').replace(',',''));
  return Number.isSafeInteger(n)&&n>=0&&n<=100000000?n:null;
 }
+// Keep the previous fingerprint private. Only a fresh read of the same
+// ClickUp revision may upgrade a staged record. Do not trust client input.
+const previous = new WeakMap();
 export function inspectTask(task){
+ const original=parseTask(task,true);
+ const parsed=parseTask(task,false);
+ if(original.updated && original.missing.length && parsed.missing.length<original.missing.length){
+  previous.set(parsed,digest(JSON.stringify(original)));
+ }
+ return parsed;
+}
+function parseTask(task,legacy){
  if(!validId(task?.id))fail('Identificador de tarefa inválido.');
- const raw=String(task.markdown_description||task.description||'').replace(/\r/g,'').slice(0,90000);
+ // ClickUp escapes literal Markdown when generating markdown_description.
+ // The plain description preserves the labels submitted by the checkout.
+ const plain=String(task.description||'');
+ const source=!legacy && /## Itens/i.test(plain) && /## Valores/i.test(plain) && /Data solicitada:/i.test(plain)
+  ? plain : String(task.markdown_description||task.description||'');
+ const raw=(legacy?source:source.replace(/\\+(?=[#*_\-()[\].:])/g,'').replace(/[\u200b\ufeff]/g,'').replace(/\u00a0/g,' ')).replace(/\r/g,'').slice(0,90000);
  const marker=raw.lastIndexOf('**Status inicial:**');
  const txt=marker>=0?raw.slice(marker):raw;
- const field=label=>scrub(txt.match(new RegExp('^\\s*(?:\\*\\*)?'+label+':(?:\\*\\*)?\\s*([^\\n]*)','im'))?.[1],500);
- const val=label=>money(txt.match(new RegExp('^\\s*[-*]?\\s*'+label+'[^\\n]*','im'))?.[0]);
+ const header=txt.split(/^## Itens/im)[0];
+ const values=txt.match(/^## Valores[ \t]*\n([\s\S]*?)(?=\n## |(?![\s\S]))/im)?.[1];
+ const field=label=>!legacy?scrub(header.match(new RegExp('^[ \\t]*(?:\\*\\*)?'+label+':(?:\\*\\*)?[ \\t]*([^\\n]*)','im'))?.[1],500):scrub(txt.match(new RegExp('^\\s*(?:\\*\\*)?'+label+':(?:\\*\\*)?\\s*([^\\n]*)','im'))?.[1],500);
+ const val=label=>money((legacy?txt:values??txt).match(new RegExp('^\\s*[-*]?\\s*'+label+'[^\\n]*','im'))?.[0]);
  const when=field('Data solicitada').match(/^(\d{2})\/(\d{2})\/(\d{4})\s+às\s+(\d{2}:\d{2})/);
  const date=when?when[3]+'-'+when[2]+'-'+when[1]:'';
  const day=date?new Date(date+'T12:00:00Z'):null;
  const at=day&&Number.isFinite(+day)&&day.toISOString().slice(0,10)===date&&/^([01]\d|2[0-3]):[0-5]\d$/.test(when[4])?date+'T'+when[4]+':00-03:00':null;
  const itemText=scrub(txt.match(/## Itens\s*\n([\s\S]*?)(?=\n## |$)/i)?.[1],6000);
  const personalization=scrub(txt.match(/## Personalização\s*\n([\s\S]*?)(?=\n## |$)/i)?.[1],3000);
- const code=raw.match(/^# Encomenda\s+([A-Za-z0-9_-]{1,80})/m)?.[1]||null;
+ const code=raw.match(/^# Encomenda\s+([A-Za-z0-9_-]{1,80})/m)?.[1]||(!legacy&&String(task.name||'').match(/^(BB-\d+)\b/)?.[1])||null;
  const name=field('Cliente'),phone=field('WhatsApp'),service=field('Atendimento'),address=field('Endereço');
- const total=val('Valor total'),deposit=val('Entrada prevista'),balance=val('Saldo previsto');
+ const total=val('Valor total')??(legacy?null:val('Total estimado')),deposit=val('Entrada prevista'),balance=val('Saldo previsto');
  const missing=[];
  if(!code)missing.push('Código original');
  if(!name||!phone)missing.push('Cliente/telefone');
@@ -31,7 +49,10 @@ export function inspectTask(task){
  if(!itemText)missing.push('Itens');
  if(!['Entrega','Retirada'].includes(service)||service==='Entrega'&&!address)missing.push('Modalidade/endereço');
  if(total===null||total<=0||deposit===null||deposit<=0||deposit>total||balance!==null&&balance!==total-deposit)missing.push('Valores');
- const attachments=Array.isArray(task.attachments)?task.attachments.filter(a=>validId(a?.id)).map(a=>({id:a.id,name:scrub(a.title||a.filename||a.name,180)})):null;
+ const attachments=Array.isArray(task.attachments)?task.attachments.filter(a=>!legacy||validId(a?.id)).map((a,i)=>({
+  id:legacy?a.id:(typeof a?.id==='string'&&/^[a-zA-Z0-9_-][a-zA-Z0-9_.-]{0,200}$/.test(a.id)?a.id:'referencia-'+(i+1)),
+  name:scrub(a?.title||a?.filename||a?.name,180)
+ })):null;
  return {id:task.id,title:scrub(task.name,200),originalCode:code,name,phone,at,service,address,items:itemText,personalization,total,deposit,balance,
  status:clean(task.status?.status,100),updated:clean(task.date_updated,30),archived:task.archived===true,customFields:(Array.isArray(task.custom_fields)?task.custom_fields:[]).map(a=>scrub(a?.name,100)).filter(Boolean).slice(0,80),attachments,missing,
  paid:null,paymentReview:'Conferir pagamentos na fonte original; valores previstos não são recebimentos.'};
@@ -85,7 +106,13 @@ async function stageSnapshot(sql,user,task){
  const rows=await sql('INSERT INTO clickup_migration_stage(id,fingerprint,snapshot,actor) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING id',task.id,fingerprint,snapshot,user.uid);
  if(rows.length)return 'preparado';
  const [old]=await sql('SELECT fingerprint FROM clickup_migration_stage WHERE id=?',task.id);
- return old.fingerprint===fingerprint?'duplicado':'divergente';
+ if(old.fingerprint===fingerprint)return 'duplicado';
+ if(previous.get(task)!==old.fingerprint)return 'divergente';
+ // Preserve the exact previous copy before a conditional parser upgrade.
+ await sql('CREATE TABLE IF NOT EXISTS clickup_migration_history (id TEXT NOT NULL, fingerprint TEXT NOT NULL, snapshot TEXT NOT NULL, actor TEXT NOT NULL, staged_at INTEGER NOT NULL, PRIMARY KEY(id,fingerprint))');
+ await sql('INSERT OR IGNORE INTO clickup_migration_history(id,fingerprint,snapshot,actor,staged_at) SELECT id,fingerprint,snapshot,actor,staged_at FROM clickup_migration_stage WHERE id=? AND fingerprint=?',task.id,old.fingerprint);
+ const changed=await sql('UPDATE clickup_migration_stage SET snapshot=?,fingerprint=?,actor=?,staged_at=unixepoch() WHERE id=? AND fingerprint=? AND EXISTS (SELECT 1 FROM clickup_migration_history h WHERE h.id=clickup_migration_stage.id AND h.fingerprint=clickup_migration_stage.fingerprint AND h.snapshot=clickup_migration_stage.snapshot) RETURNING id',snapshot,fingerprint,user.uid,task.id,old.fingerprint);
+ return changed.length?'preparado':'divergente';
 }
 export async function migrationAction(sql,user,b,reader=readClickup){
  if(user?.role!=='admin')fail('Acesso exclusivo da administração.',403);
@@ -138,3 +165,4 @@ export async function migrationAction(sql,user,b,reader=readClickup){
  }
  fail('Ação de migração inválida.');
 }
+
