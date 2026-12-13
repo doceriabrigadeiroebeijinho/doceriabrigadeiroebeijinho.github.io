@@ -77,9 +77,10 @@ export async function calendarAction(sql,user,b,provider=calendarBridge,configur
    if(result?.ok!==true||result.eventId!==id)throw Error('Sem confirmação');
    await sql("UPDATE calendar_test_sync SET state=?,updated_at=unixepoch(),lease_until=0 WHERE code=? AND attempts=?",event?'synced':'removed',order.code,rows[0].attempts);
    return {status:event?'synced':'removed'};
-  }catch{
+  }catch(err){
    await sql("UPDATE calendar_test_sync SET state='error',updated_at=unixepoch(),lease_until=0 WHERE code=? AND attempts=?",order.code,rows[0].attempts);
-   return {status:'error'};
+   const reason=err?.status===502&&typeof err.message==='string'?err.message:err?.name==='TimeoutError'?'Tempo limite de comunicação com o Google Apps Script.':'Falha de comunicação com Google Agenda.';
+   return {status:'error',reason};
   }
  }
  if(b.action==='calendarioSimular'){
@@ -109,4 +110,21 @@ export async function calendarAction(sql,user,b,provider=calendarBridge,configur
   await sql('DELETE FROM calendar_test_blocks WHERE id=?',b.id);return {ok:true};
  }
  fail('Ação de agenda inválida.');
+}
+
+/** @param {any} sql @param {any} user @param {any} input @param {((operation:any)=>Promise<any>)} [provider] @param {boolean} [configured] */
+export async function autoCalendarAfterMutation(sql,user,input,provider=calendarBridge,configured=calendarBridgeConfigured()){
+ if(user?.role!=='admin'||!['entrada','registrarPagamento','pedidoEditar','cancelar'].includes(input?.action)||typeof input.code!=='string'||!/^SIM-[a-f0-9]{24}$/.test(input.code))return {};
+ try{
+  const [o]=await sql("SELECT * FROM orders WHERE code=? AND source IN ('site-simulacao','whatsapp-simulacao')",input.code);
+  if(!o)return {};
+  if(!safeTestEvent(o)){
+   if(o.stage!=='cancelado'||!(await syncedRows(sql)).some(r=>r.code===o.code))return {};
+  }
+  if(!configured)return {calendarStatus:'pending',message:'Pedido salvo. Google Agenda de teste ainda não configurado.'};
+  const r=await calendarAction(sql,user,{action:'calendarioSincronizar',code:o.code,checked:true},provider,configured);
+  return {calendarStatus:r.status,message:r.status==='error'?'Pedido salvo. '+r.reason+' Consulte a aba Google Agenda para repetir.':r.status==='removed'?'Pedido salvo. Evento de teste removido.':r.status==='unchanged'?'Pedido salvo. Google Agenda já atualizado.':'Pedido salvo. Evento de teste sincronizado com Google Agenda.'};
+ }catch{
+  return {calendarStatus:'pending',message:'Pedido salvo. Sincronização de agenda pendente; confira a aba Google Agenda.'};
+ }
 }

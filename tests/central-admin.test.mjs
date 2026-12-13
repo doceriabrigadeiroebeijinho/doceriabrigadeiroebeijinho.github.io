@@ -373,3 +373,24 @@ test('sincronização externa isolada: pedido fictício confirmado, falha, repet
  assert.equal((await calendarAction(sql,admin,b,provider,true)).status,'synced');assert.equal(calls,3);
  const [r]=await sql('SELECT state,attempts FROM calendar_test_sync');assert.equal(r.state,'synced');assert.equal(r.attempts,3);
 });
+
+test('confirmação e pagamento disparam agenda automaticamente sem duplicar nem desfazer pedido em falha',async t=>{
+ const {autoCalendarAfterMutation}=await import('../central/calendar-sync.mjs');
+ const sql=db(t),{code}=await adminAction(sql,admin,{action:'simularEntrada',channel:'site',requestId:'d2000000-0000-4000-8000-000000000001',date:'2035-01-15'},now);
+ const input={action:'registrarPagamento',code};let calls=0;
+ const provider=async op=>{calls++;if(calls===1)throw Error('indisponível');return {ok:true,eventId:op.id}};
+ assert.deepEqual(await autoCalendarAfterMutation(sql,admin,input,provider,true),{});
+ await change(sql,admin,{code,version:0,action:'aprovar',checked:true});
+ await adminAction(sql,admin,payment(code,1,2000),now);
+ assert.deepEqual(await autoCalendarAfterMutation(sql,admin,input,provider,true),{});
+ await adminAction(sql,admin,payment(code,2,7597),now);
+ assert.equal((await autoCalendarAfterMutation(sql,admin,input,provider,true)).calendarStatus,'error');
+ const [order]=await sql('SELECT stage,paid FROM orders WHERE code=?',code);
+ assert.equal(order.stage,'confirmado');assert.equal(order.paid,9597);
+ assert.equal((await autoCalendarAfterMutation(sql,admin,input,provider,true)).calendarStatus,'synced');
+ assert.equal((await autoCalendarAfterMutation(sql,admin,input,provider,true)).calendarStatus,'unchanged');
+ assert.equal(calls,2);
+ assert.deepEqual(await autoCalendarAfterMutation(sql,driver,input,provider,true),{});
+ assert.deepEqual(await autoCalendarAfterMutation(sql,admin,{...input,code:'M-123'},provider,true),{});
+ assert.equal(calls,2);
+});

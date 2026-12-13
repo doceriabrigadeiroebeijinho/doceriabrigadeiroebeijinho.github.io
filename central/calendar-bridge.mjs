@@ -14,9 +14,9 @@ export async function calendarBridge(operation,fetcher=fetch){
   if(next.protocol!=='https:'||next.hostname!=='script.googleusercontent.com'||next.username||next.password)fail('Redirecionamento de agenda inválido.',502);
   res=await fetcher(next.toString(),{method:'GET',redirect:'error',cache:'no-store',signal});
  }
- if(!res.ok)fail('Agenda de testes indisponível.',502);
+ if(!res.ok)fail('Google Apps Script respondeu com HTTP '+res.status+'.',502);
  let result;try{result=await res.json()}catch{fail('Resposta de agenda inválida.',502);}
- if(result.ok!==true||result.eventId!==operation.id||result.mode!=='doceria-homologacao')fail('A agenda de testes não confirmou a operação.',502);
+ if(result.ok!==true||result.eventId!==operation.id||result.mode!=='doceria-homologacao')fail('Google Apps Script não confirmou a operação. Confira a chave, as propriedades e as execuções do projeto.',502);
  return result;
 }
 export const eventFingerprint=e=>digest(JSON.stringify([e.summary,e.description,e.start,e.end]));

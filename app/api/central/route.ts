@@ -1,8 +1,10 @@
 import {enabled,fail,query,list,change} from '../../../central/store.mjs';
 import {auth,current,sameSite} from '../../../central/auth.mjs';
+import {autoCalendarAfterMutation} from '../../../central/calendar-sync.mjs';
 
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
+export const maxDuration=60;
 const headers={'Cache-Control':'private, no-store'};
 async function handle(req: Request){
   try {
@@ -18,7 +20,8 @@ async function handle(req: Request){
       }
       const person=await current(req);
       await change(query,person,input);
-      return Response.json({ok:true},{headers});
+      const calendar=await autoCalendarAfterMutation(query,person,input);
+      return Response.json({ok:true,...calendar},{headers});
     }
     const person=await current(req);
     return Response.json({person,...await list(query,person)},{headers});

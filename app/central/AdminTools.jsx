@@ -26,7 +26,7 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
   async function save(input,after){
     if(busy)return;
     setBusy(true);setError('');setMessage('');
-    try{const result=await api(input);after?.(result);setMessage('Registro salvo. Nenhuma mensagem foi enviada.');await load();await onRefresh();}
+    try{const result=await api(input);after?.(result);setMessage(result.message||'Registro salvo. Nenhuma mensagem foi enviada.');await load();await onRefresh();}
     catch(e){setError(e.message);}
     finally{setBusy(false);}
   }
