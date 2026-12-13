@@ -291,3 +291,30 @@ test('ClickUp consulta somente GET, lista autorizada e sem envio de credenciais 
  await assert.rejects(readClickup({kind:'detail',page:0,id:'outside'},fetcher),e=>e.status===404);
  const d=await readClickup({kind:'detail',page:0,id:'abc'},fetcher);assert.deepEqual(d.attachments,[]);
 });
+
+test('migração em lote: cópias isoladas, deduplicação, divergência e resumo de pendências',async t=>{
+ const {inspectTask,migrationAction}=await import('../central/migration.mjs');
+ const sql=db(t);
+ const a=inspectTask({id:'one',name:'Teste',status:{status:'pendente'},attachments:[{id:'a',title:'foto'}]});
+ const b=inspectTask({id:'two',name:'Teste 2',status:{status:'concluido'}});
+ const request={action:'migracaoLote',page:0,offset:0,checked:true};
+ const reader=async()=>({tasks:[a,b],errors:[],scanned:2,signature:'test',nextOffset:null,hasMore:false});
+ await assert.rejects(migrationAction(sql,client,request,reader),e=>e.status===403);
+ await assert.rejects(migrationAction(sql,admin,{...request,checked:false},reader));
+ let r=await migrationAction(sql,admin,request,reader);assert.equal(r.counts.preparado,2);
+ r=await migrationAction(sql,admin,request,reader);assert.equal(r.counts.duplicado,2);
+ r=await migrationAction(sql,admin,request,async()=>({tasks:[{...a,status:'alterado'}],errors:[{id:'three',reason:'falha'}],scanned:2,nextOffset:null,hasMore:false}));assert.equal(r.counts.divergente,1);assert.equal(r.errors.length,1);
+ const s=await migrationAction(sql,admin,{action:'migracaoResumo'},reader);
+ assert.equal(s.total,2);assert.equal(s.missing,2);assert.equal(s.attachments,1);assert.equal(s.unknownAttachments,1);assert.equal(s.duplicateCodes,0);
+ assert.equal((await list(sql,admin)).orders.length,0);assert.equal((await adminOverview(sql,admin)).totals.received,0);
+});
+test('lote consulta detalhes apenas da lista, limita cinco, protege paginação e reporta falha',async t=>{
+ const {readClickup}=await import('../central/migration.mjs');
+ const old=[process.env.CLICKUP_API_TOKEN,process.env.CLICKUP_LIST_ID];process.env.CLICKUP_API_TOKEN='test-token';process.env.CLICKUP_LIST_ID='123';
+ t.after(()=>{for(const [i,k] of ['CLICKUP_API_TOKEN','CLICKUP_LIST_ID'].entries())if(old[i]===undefined)delete process.env[k];else process.env[k]=old[i]});
+ let ids=['a','b','c','d','e','f'],calls=[];
+ const fetcher=async(url,init)=>{calls.push(url);assert.equal(init.method,'GET');if(url.includes('/list/'))return Response.json({tasks:ids.map(id=>({id})),last_page:true});const id=url.split('/task/')[1].split('?')[0];return id==='b'?new Response(null,{status:503}):Response.json({id,attachments:[]})};
+ const r=await readClickup({kind:'batch',page:0,offset:0},fetcher);assert.equal(r.scanned,5);assert.equal(r.tasks.length,4);assert.equal(r.errors[0].id,'b');assert.equal(r.nextOffset,5);assert.equal(calls.length,6);
+ const end=await readClickup({kind:'batch',page:0,offset:5,signature:r.signature},fetcher);assert.equal(end.tasks[0].id,'f');assert.equal(end.nextOffset,null);
+ ids=['a','c','b','d','e','f'];await assert.rejects(readClickup({kind:'batch',page:0,offset:5,signature:r.signature},fetcher),e=>e.status===409);
+});

@@ -50,6 +50,22 @@ export async function readClickup(input,fetcher=fetch){
   if(!Array.isArray(data.tasks))fail('Resposta inesperada do ClickUp.',502);
   return {tasks:data.tasks.map(inspectTask),hasMore:data.last_page===false||data.last_page!==true&&data.tasks.length===100};
  }
+ if(input.kind==='batch'){
+  if(!Number.isSafeInteger(input.offset)||input.offset<0||input.offset>100)fail('Posição inválida.');
+  const page=await readClickup({kind:'page',page:input.page,archived:input.archived},fetcher);
+  const signature=digest(JSON.stringify(page.tasks.map(t=>t.id)));
+  if(input.offset>0&&signature!==input.signature)fail('A página mudou durante a leitura. Reinicie a consulta; as cópias existentes não serão duplicadas.',409);
+  const chosen=page.tasks.slice(input.offset,input.offset+5);
+  const results=await Promise.allSettled(chosen.map(async t=>{
+   const {data}=await clickupGET(()=> 'task/'+encodeURIComponent(t.id)+'?include_markdown_description=true',fetcher);
+   if(data.id!==t.id)fail('Resposta divergente do ClickUp.',502);
+   return inspectTask(data);
+  }));
+  const tasks=[],errors=[];
+  results.forEach((r,i)=>{if(r.status==='fulfilled')tasks.push(r.value);else errors.push({id:chosen[i].id,reason:'Detalhe indisponível. Repetir o lote.'})});
+  const nextOffset=input.offset+chosen.length;
+  return {tasks,errors,signature,scanned:chosen.length,nextOffset:nextOffset<page.tasks.length?nextOffset:null,hasMore:page.hasMore};
+ }
  if(input.kind==='detail'){
   if(!validId(input.id)||!Number.isSafeInteger(input.page)||input.page<0||input.page>1000)fail('Tarefa inválida.');
   // Verifica se a tarefa pertence à lista configurada antes de consultar o detalhe.
@@ -64,8 +80,37 @@ export async function readClickup(input,fetcher=fetch){
 async function ensure(sql){
  await sql("CREATE TABLE IF NOT EXISTS clickup_migration_stage (id TEXT PRIMARY KEY, fingerprint TEXT NOT NULL, snapshot TEXT NOT NULL CHECK(json_valid(snapshot)), actor TEXT NOT NULL, staged_at INTEGER NOT NULL DEFAULT(unixepoch()))");
 }
+async function stageSnapshot(sql,user,task){
+ const snapshot=JSON.stringify(task),fingerprint=digest(snapshot);
+ const rows=await sql('INSERT INTO clickup_migration_stage(id,fingerprint,snapshot,actor) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING id',task.id,fingerprint,snapshot,user.uid);
+ if(rows.length)return 'preparado';
+ const [old]=await sql('SELECT fingerprint FROM clickup_migration_stage WHERE id=?',task.id);
+ return old.fingerprint===fingerprint?'duplicado':'divergente';
+}
 export async function migrationAction(sql,user,b,reader=readClickup){
  if(user?.role!=='admin')fail('Acesso exclusivo da administração.',403);
+ if(b.action==='migracaoLote'){
+  if(b.checked!==true||!Number.isSafeInteger(b.page)||b.page<0||b.page>1000||!Number.isSafeInteger(b.offset)||b.offset<0||b.offset>100)fail('Confirme a cópia em lote e a posição.');
+  const result=await reader({kind:'batch',page:b.page,archived:b.archived===true,offset:b.offset,signature:b.signature});
+  await ensure(sql);
+  const counts={preparado:0,duplicado:0,divergente:0};
+  const divergences=[];
+  for(const task of result.tasks){
+   const status=await stageSnapshot(sql,user,task);counts[status]++;
+   if(status==='divergente')divergences.push(task.id);
+  }
+  return {counts,errors:result.errors,divergences,scanned:result.scanned,signature:result.signature,nextOffset:result.nextOffset,hasMore:result.hasMore};
+ }
+ if(b.action==='migracaoResumo'){
+  const [table]=await sql("SELECT name FROM sqlite_master WHERE type='table' AND name='clickup_migration_stage'");
+  if(!table)return {total:0,missing:0,attachments:0,unknownAttachments:0,duplicateCodes:0,byStatus:[]};
+  const [rows,codes,byStatus]=await Promise.all([
+   sql("SELECT COUNT(*) AS total,COALESCE(SUM(CASE WHEN json_array_length(snapshot,'$.missing')>0 THEN 1 ELSE 0 END),0) AS missing,COALESCE(SUM(json_array_length(snapshot,'$.attachments')),0) AS attachments,COALESCE(SUM(CASE WHEN json_type(snapshot,'$.attachments')='null' THEN 1 ELSE 0 END),0) AS unknownAttachments FROM clickup_migration_stage"),
+   sql("SELECT COUNT(*) AS n FROM (SELECT json_extract(snapshot,'$.originalCode') AS original FROM clickup_migration_stage WHERE json_extract(snapshot,'$.originalCode') IS NOT NULL GROUP BY original HAVING COUNT(*)>1)"),
+   sql("SELECT COALESCE(NULLIF(json_extract(snapshot,'$.status'),''),'Não informado') AS status,COUNT(*) AS count FROM clickup_migration_stage GROUP BY status ORDER BY count DESC,status")
+  ]);
+  return {...rows[0],duplicateCodes:codes[0].n,byStatus};
+ }
  if(b.action==='migracaoListar'){
   const result=await reader({kind:'page',page:b.page,archived:b.archived===true});
   const [table]=await sql("SELECT name FROM sqlite_master WHERE type='table' AND name='clickup_migration_stage'");
