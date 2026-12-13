@@ -57,7 +57,7 @@ function parseTask(task,legacy){
  status:clean(task.status?.status,100),updated:clean(task.date_updated,30),archived:task.archived===true,customFields:(Array.isArray(task.custom_fields)?task.custom_fields:[]).map(a=>scrub(a?.name,100)).filter(Boolean).slice(0,80),attachments,missing,
  paid:null,paymentReview:'Conferir pagamentos na fonte original; valores previstos não são recebimentos.'};
 }
-async function clickupGET(path,fetcher=fetch){
+export async function clickupGET(path,fetcher=fetch){
  const token=process.env.CLICKUP_API_TOKEN?.trim(),list=process.env.CLICKUP_LIST_ID?.trim();
  if(!token||!list||!/^\d+$/.test(list))fail('Conexão de leitura do ClickUp não configurada.',503);
  const res=await fetcher('https://api.clickup.com/api/v2/'+path(list),{method:'GET',headers:{Authorization:token,Accept:'application/json'},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(8000)});
@@ -161,8 +161,14 @@ export async function migrationAction(sql,user,b,reader=readClickup){
  }
  if(b.action==='migracaoPreparados'){
   const [table]=await sql("SELECT name FROM sqlite_master WHERE type='table' AND name='clickup_migration_stage'");
-  return {rows:table?(await sql('SELECT id,snapshot,staged_at FROM clickup_migration_stage ORDER BY staged_at DESC,id LIMIT 100')).map(r=>({task:JSON.parse(r.snapshot),stagedAt:r.staged_at})):[]};
+  if(!table)return {rows:[]};
+  const [files]=await sql("SELECT name FROM sqlite_master WHERE type='table' AND name='clickup_comandas'");
+  const rows=await sql('SELECT id,snapshot,staged_at FROM clickup_migration_stage ORDER BY staged_at DESC,id LIMIT 100');
+  const refs=new Map(files?(await sql('SELECT task_id,file_id,bytes FROM clickup_comandas WHERE task_id IN (SELECT id FROM clickup_migration_stage ORDER BY staged_at DESC,id LIMIT 100)')).map(r=>[r.task_id,r]):[]);
+  return {rows:rows.map(r=>{
+   const task=JSON.parse(r.snapshot),ref=refs.get(r.id);
+   return {task,stagedAt:r.staged_at,bytes:ref&&task.attachments?.some(a=>a.id===ref.file_id)?ref.bytes:0};
+  })};
  }
  fail('Ação de migração inválida.');
 }
-
