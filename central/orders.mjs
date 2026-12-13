@@ -1,4 +1,5 @@
 import {fail,digest} from './store.mjs';
+import {captureProfile} from './intake-profile.mjs';
 import {sweetGroups,cakeSizeCatalog,cakeMassPrice,gifts} from '../app/catalogo/dados';
 import {COUPONS,wrapperOptions,cakeDecorationOptions} from '../app/catalogo/opcoes';
 
@@ -52,6 +53,9 @@ function product(item) {
 
 export async function receive(sql,user,b,agenda,now=Date.now()){
   if(user.role!=='cliente') fail('Use uma conta de cliente.',403);
+  return storeIntake(sql,user,b,agenda,now);
+}
+async function storeIntake(sql,user,b,agenda,now,simulation=null){
   const {at,urgent}=appointment(b.eventDate,b.eventTime,now);
   if(!Array.isArray(b.items)||!b.items.length||b.items.length>60) fail('Confira os itens.');
   const phone=String(b.phone||'').replace(/\D/g,'');
@@ -80,8 +84,34 @@ export async function receive(sql,user,b,agenda,now=Date.now()){
   flags.push('Validar disponibilidade e personalização');
   const details=JSON.stringify({items:b.items,paymentMethod:b.paymentMethod,summary:b.summary,personalization:b.personalization});
   if(details.length>30000) fail('Pedido muito longo.');
-  const code='T-'+digest(JSON.stringify([user.uid,at,name,phone,b.service,address,details])).slice(0,20);
+  const code=simulation?'SIM-'+digest(user.uid+':'+simulation.requestId).slice(0,24):'T-'+digest(JSON.stringify([user.uid,at,name,phone,b.service,address,details])).slice(0,20);
+  const [existing]=await sql('SELECT code,source,event_at,details FROM orders WHERE code=?',code);
+  if(existing){
+    if(simulation&&(existing.source!==simulation.source||existing.event_at!==at))fail('Simulação já utilizada com outros dados.',409);
+    return code;
+  }
+  const customerId=await captureProfile(sql,{name,phone,address,actor:user.uid});
+  const merged={...JSON.parse(details),customerId,...(simulation?{simulation:true,incomingAttachments:simulation.attachments}: {})};
+  if(simulation)flags.unshift('SIMULAÇÃO — nenhum cliente ou WhatsApp real');
+  if(simulation?.attachments?.some(a=>a.kind==='payment'))flags.push('Comprovante simulado não representa pagamento recebido');
   await sql(`INSERT INTO orders(code,uid,source,name,phone,event_at,service,address,details,total,deposit,review,actor)
-    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(code) DO NOTHING`,code,user.uid,'site',name,phone,at,b.service,address,details,total,deposit,flags.join(' • '),user.uid);
+    VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(code) DO NOTHING`,code,simulation?null:user.uid,simulation?.source||'site',name,phone,at,b.service,address,JSON.stringify(merged),total,deposit,flags.join(' • '),user.uid);
   return code;
+}
+
+// Fixture local: representa um pedido estruturado após a coleta. Não lê mensagens nem chama a Meta.
+export async function simulateIntake(sql,user,input,now=Date.now()){
+  if(user?.role!=='admin')fail('Acesso exclusivo da administração.',403);
+  if(!['whatsapp','site'].includes(input.channel)||typeof input.requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(input.requestId))fail('Simulação inválida.');
+  const group=sweetGroups.find(g=>g.items.some(i=>i.id==='brigadeiro'));
+  const item=group?.items.find(i=>i.id==='brigadeiro'),wrapper=wrapperOptions.find(w=>w.value==='Branca');
+  if(!group||!item||!wrapper)fail('Catálogo de simulação indisponível.',503);
+  const quantity=100,subtotal=quantity*(group.hundredPrice/100+wrapper.fee/25),pix=subtotal*.03;
+  const price=subtotal-pix;
+  const order={name:'Cliente fictício — entrada automática',phone:'31900000000',service:'Retirada',address:'',
+    eventDate:input.date,eventTime:'15:00',items:[{id:item.id,name:item.name,type:group.type,quantity,variant:group.name+' · Forminha '+wrapper.value,totalCents:Math.round(subtotal*100)}],
+    personalization:{manual:'Referência de decoração fictícia recebida no atendimento.'},paymentMethod:'Pix',totalCents:Math.round(price*100),
+    summary:{deliveryCents:0,couponDiscountCents:0,pixDiscountCents:Math.round(pix*100),depositCents:Math.round(price*.6*100)}};
+  const attachments=[{kind:'reference',status:'simulated',label:'Foto de referência (simulada)'},{kind:'payment',status:'simulated',label:'Comprovante Pix (simulado; não verificado)'}];
+  return {code:await storeIntake(sql,user,order,null,now,{requestId:input.requestId,source:input.channel+'-simulacao',attachments})};
 }

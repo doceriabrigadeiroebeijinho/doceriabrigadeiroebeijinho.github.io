@@ -1,5 +1,6 @@
 'use client';
 import {useEffect,useState} from 'react';
+import {attachmentLabels} from '../../central/intake-display.mjs';
 import {todayBH,validDay,period,movePeriod,shiftDay,labels,detailOf,itemsOf,production} from '../../central/planner.mjs';
 const br=s=>s.split('-').reverse().join('/');
 const weekday=s=>new Intl.DateTimeFormat('pt-BR',{weekday:'long',timeZone:'UTC'}).format(new Date(s+'T12:00:00Z'));
@@ -9,6 +10,7 @@ function Items({order}){
   return <>
     {items.length?items.map((i,n)=><div className="bb-item" key={n}><b>{i.quantity} × {i.name}</b>{i.variant&&<p>{i.variant}</p>}</div>):<p>Itens não estruturados. Confira a encomenda original.</p>}
     {details.personalization&&<p><b>Personalização:</b> {Object.values(details.personalization).filter(v=>typeof v==='string').join(' · ')}</p>}
+    {attachmentLabels(order.details,true).map((label,i)=><p key={i}>{label}</p>)}
     {order.source==='clickup'&&<p>Importação: confira os itens e anexos originais antes de produzir.</p>}
   </>;
 }

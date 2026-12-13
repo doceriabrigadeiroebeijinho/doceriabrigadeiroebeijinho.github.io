@@ -37,6 +37,9 @@ test('checkout repetido, agenda, urgência e titularidade',async t=>{
   assert.equal(await submit(),await submit());
   const {orders}=await list(sql,admin);
   assert.equal(orders.length,1);
+  const profiles=await sql('SELECT * FROM customer_profiles');
+  assert.equal(profiles.length,1);assert.equal(profiles[0].phone,'5531000000000');
+  assert.equal(JSON.parse(orders[0].details).customerId,profiles[0].id);
   assert.match(orders[0].review,/72 h.*Conflito/);
   assert.equal((await list(sql,{...c,uid:'outro'})).orders.length,0);
   assert.equal((await list(sql,c)).orders.length,1);

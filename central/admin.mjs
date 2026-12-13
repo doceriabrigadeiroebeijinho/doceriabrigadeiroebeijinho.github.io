@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {fail,digest,localCourier,LOCAL_COURIER_UID} from './store.mjs';
 import {configureCourier,courierDefaults} from './courier.mjs';
-import {appointment} from './orders.mjs';
+import {appointment,simulateIntake} from './orders.mjs';
 import {period} from './planner.mjs';
 import {requireInvitation} from './auth.mjs';
 
@@ -44,6 +44,7 @@ export async function adminOverview(sql,user){
 
 export async function adminAction(sql,user,b,now=Date.now()){
   adminOnly(user);
+  if(b.action==='simularEntrada')return simulateIntake(sql,user,b,now);
   if(b.action==='agendaConsultar'){
     let range;
     try{range=period(b.date,b.view);}catch{fail('Confira o período da agenda.');}

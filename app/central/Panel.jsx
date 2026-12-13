@@ -1,6 +1,7 @@
 'use client';
 import {useEffect,useState} from 'react';
 import AdminTools from './AdminTools';
+import {sourceLabel,attachmentLabels} from '../../central/intake-display.mjs';
 
 const money=n=>(n/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const steps={analise:'Revisar pedido',entrada:'Aguardando sinal',confirmado:'Em produção',pronto:'Pronto',rota:'Em rota',concluido:'Concluído',ocorrencia:'Ocorrência',cancelado:'Cancelado'};
@@ -57,6 +58,8 @@ function Card({o,role,drivers,run,demo,busy}){
     <div className="bb-head"><strong>{dateLabel(o.event_at)}</strong><span data-stage={o.stage}>{steps[o.stage]}</span></div>
     <h2>{role==="cliente"?o.service:o.name||o.service}</h2>
     <small>{o.code}{o.name&&role!=='cliente'?' · '+o.service:''}</small>
+    {admin&&<p><b>Origem:</b> {sourceLabel(o.source)}</p>}
+    {admin&&attachmentLabels(o.details).map((label,i)=><p key={i} className="bb-alert">{label}</p>)}
     {admin&&o.stage==='analise'&&<p className="bb-alert">{o.review}</p>}
     {o.stage==='ocorrencia'&&admin&&<p className="bb-alert">{o.note}</p>}
     {details.items?.map((it,i)=><div className="bb-item" key={i}><b>{it.quantity>1?it.quantity+' × ':''}{it.name}</b><p>{it.variant}</p></div>)}

@@ -180,3 +180,21 @@ test('agenda por dia, semana e mês: limites, isolamento e filtro de produção'
  await change(sql,admin,{code,version:2,action:'pronto'});
  assert.equal(production((await adminAction(sql,admin,b)).orders).pending.length,0);
 });
+
+test('entrada automática simulada: cliente vinculado, preço de catálogo, anexos separados e nenhum pagamento ou envio',async t=>{
+ const sql=db(t),b={action:'simularEntrada',channel:'whatsapp',date:'2035-01-15',requestId:'a0000000-0000-4000-8000-000000000001'};
+ await assert.rejects(adminAction(sql,client,b,now),e=>e.status===403);
+ await assert.rejects(adminAction(sql,admin,{...b,date:'2035-01-09'},now));
+ const {code}=await adminAction(sql,admin,b,now);
+ assert.equal((await adminAction(sql,admin,b,now)).code,code);
+ const {customers}=await adminOverview(sql,admin);assert.equal(customers.length,1);assert.equal(customers[0].order_count,1);
+ const [row]=(await list(sql,admin)).orders;
+ assert.equal(row.source,'whatsapp-simulacao');assert.equal(row.uid,null);assert.equal(row.stage,'analise');assert.equal(row.paid,0);
+ assert.equal(row.total,15995);assert.equal(row.deposit,9597);
+ const details=JSON.parse(row.details);assert.equal(details.customerId,customers[0].id);assert.equal(details.incomingAttachments.length,2);
+ assert.equal((await list(sql,client)).orders.length,0);assert.equal((await list(sql,driver)).orders.length,0);
+ const {attachmentLabels}=await import('../central/intake-display.mjs');assert.equal(attachmentLabels(row.details,true).length,1);assert.equal(attachmentLabels(row.details).length,2);
+ assert.equal((await sql('SELECT * FROM notices')).length,0);assert.equal((await sql('SELECT * FROM wa_events')).length,0);
+ const site=await adminAction(sql,admin,{...b,channel:'site',requestId:'a0000000-0000-4000-8000-000000000002'},now);
+ assert.notEqual(site.code,code);assert.equal((await adminOverview(sql,admin)).customers[0].order_count,2);
+});
