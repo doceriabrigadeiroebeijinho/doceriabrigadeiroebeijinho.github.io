@@ -264,3 +264,30 @@ test('cotação pública exige autorização, usa provedor no servidor, cache e 
  const expired=await adminAction(sql,admin,{...b,messages:[...prefix,'Confirmar endereço','Sem complemento','Pix','Sem observações','Confirmar']},now+901000,provider);
  assert.equal(expired.status,'handoff');assert.match(expired.reason,/expirado/);assert.equal((await list(sql,admin)).orders.length,0);
 });
+
+test('inventário ClickUp: leitura, campos previstos, sem URLs privadas, autorização e cópia isolada',async t=>{
+ const {inspectTask,migrationAction}=await import('../central/migration.mjs');
+ const sql=db(t),task={id:'test-task',name:'Pedido fictício',status:{status:'confirmado'},date_updated:'123',description:'# Encomenda BB-TESTE\n**Status inicial:** orçamento\n**Cliente:** Teste\n**WhatsApp:** 31900000000\n**Data solicitada:** 15/01/2035 às 15:00\n**Atendimento:** Entrega\n**Endereço:** Rua fictícia 10\n\n## Itens\n- 25 × Brigadeiro — R$ 50,00\n\n## Valores\n- Valor total (inclui a entrega, quando aplicável): R$ 50,00\n- Entrada prevista (60%): R$ 30,00\n- Saldo previsto (40%): R$ 20,00\n\n## Personalização\n- Foto https://example.test/private',attachments:[{id:'att',title:'foto',url:'https://example.test/secret'}]};
+ const parsed=inspectTask(task);
+ assert.equal(parsed.total,5000);assert.equal(parsed.deposit,3000);assert.equal(parsed.balance,2000);assert.equal(parsed.paid,null);assert.deepEqual(parsed.missing,[]);assert.equal(parsed.attachments.length,1);assert.doesNotMatch(JSON.stringify(parsed),/https:\/\//);
+ const reader=async i=>i.kind==='page'?{tasks:[parsed],hasMore:false}:parsed;
+ await assert.rejects(migrationAction(sql,client,{action:'migracaoListar',page:0},reader),e=>e.status===403);
+ const inv=await migrationAction(sql,admin,{action:'migracaoListar',page:0},reader);assert.equal(inv.stagedCount,0);
+ const d=await migrationAction(sql,admin,{action:'migracaoDetalhe',id:task.id,page:0},reader);
+ const b={action:'migracaoPreparar',id:task.id,page:0,fingerprint:d.fingerprint,checked:true};
+ await assert.rejects(migrationAction(sql,admin,{...b,checked:false},reader));
+ assert.equal((await migrationAction(sql,admin,b,reader)).status,'preparado');
+ assert.equal((await migrationAction(sql,admin,b,reader)).status,'duplicado');
+ assert.equal((await migrationAction(sql,admin,{action:'migracaoPreparados'},reader)).rows.length,1);
+ assert.equal((await list(sql,admin)).orders.length,0);assert.equal((await adminOverview(sql,admin)).totals.total,0);assert.equal((await list(sql,driver)).orders.length,0);
+ await assert.rejects(migrationAction(sql,admin,b,async()=>({...parsed,status:'alterado'})),e=>e.status===409);
+});
+test('ClickUp consulta somente GET, lista autorizada e sem envio de credenciais a outros hosts',async t=>{
+ const {readClickup}=await import('../central/migration.mjs');
+ const old=[process.env.CLICKUP_API_TOKEN,process.env.CLICKUP_LIST_ID];process.env.CLICKUP_API_TOKEN='test-token';process.env.CLICKUP_LIST_ID='123';
+ t.after(()=>{for(const [i,k] of ['CLICKUP_API_TOKEN','CLICKUP_LIST_ID'].entries())if(old[i]===undefined)delete process.env[k];else process.env[k]=old[i]});
+ const calls=[],fetcher=async(url,init)=>{calls.push(url);assert.equal(init.method,'GET');assert.equal(init.redirect,'error');assert.equal(init.headers.Authorization,'test-token');assert.equal(new URL(url).origin,'https://api.clickup.com');return Response.json(url.includes('/list/')?{tasks:[{id:'abc'}],last_page:true}:{id:'abc',attachments:[]})};
+ const p=await readClickup({kind:'page',page:0,archived:true},fetcher);assert.equal(p.hasMore,false);assert.match(calls[0],/include_closed=true/);assert.match(calls[0],/archived=true/);
+ await assert.rejects(readClickup({kind:'detail',page:0,id:'outside'},fetcher),e=>e.status===404);
+ const d=await readClickup({kind:'detail',page:0,id:'abc'},fetcher);assert.deepEqual(d.attachments,[]);
+});

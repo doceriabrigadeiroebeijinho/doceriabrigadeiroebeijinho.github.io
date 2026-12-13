@@ -3,6 +3,7 @@ import {fail,digest,localCourier,LOCAL_COURIER_UID} from './store.mjs';
 import {configureCourier,courierDefaults} from './courier.mjs';
 import {appointment,simulateIntake} from './orders.mjs';
 import {conversationAction} from './conversation.mjs';
+import {migrationAction} from './migration.mjs';
 import {period} from './planner.mjs';
 import {requireInvitation} from './auth.mjs';
 
@@ -43,8 +44,10 @@ export async function adminOverview(sql,user){
   return {customers,totals:totals[0],ledger,accounts:accounts.filter(a=>a.uid!==LOCAL_COURIER_UID),courier:await localCourier(sql),courierDefaults:courierDefaults()};
 }
 
+/** @param {any} sql @param {any} user @param {any} b @param {number} [now] @param {((cep:string,number:string)=>Promise<any>)|null} [quoteProvider] */
 export async function adminAction(sql,user,b,now=Date.now(),quoteProvider=null){
   adminOnly(user);
+  if(['migracaoListar','migracaoDetalhe','migracaoPreparar','migracaoPreparados'].includes(b.action))return migrationAction(sql,user,b);
   if(['conversaSimular','conversaPendencias','conversaResolver'].includes(b.action))return conversationAction(sql,user,b,now,quoteProvider);
   if(b.action==='simularEntrada')return simulateIntake(sql,user,b,now);
   if(b.action==='agendaConsultar'){
