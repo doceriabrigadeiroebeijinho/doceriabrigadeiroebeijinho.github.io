@@ -6,6 +6,7 @@ function Detail({t,bytes}){
   <p><b>{t.title||t.id}</b> · {t.status||'Status não informado'}</p>
   <p>Código original: {t.originalCode||'Não identificado'} · {t.at?t.at.slice(0,10).split('-').reverse().join('/')+' '+t.at.slice(11,16):'Data não identificada'}</p>
   <p>{t.name||'Cliente não identificado'} · {t.phone} · {t.service}</p>
+  {t.headerSource&&<p>{t.headerSource}</p>}
   {t.address&&<p>{t.address}</p>}
   <p>Total previsto: {money(t.total)} · Entrada prevista: {money(t.deposit)} · Saldo previsto: {money(t.balance)}</p>
   <p><b>Recebido: não conferido.</b> {t.paymentReview}</p>

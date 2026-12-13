@@ -10,10 +10,38 @@ function money(value){
 }
 // Keep the previous fingerprint private. Only a fresh read of the same
 // ClickUp revision may upgrade a staged record. Do not trust client input.
+// Some early checkouts lost the contact block. Read only the two matching
+// customer summaries as plain data. Never visit message links or infer payment.
+function recoverHeader(task,p){
+ if(p.phone||p.at||p.service||p.address||!p.name||!p.total||!/^BB-\d+$/.test(p.originalCode))return p;
+ const text=String(task.description||task.markdown_description||'').slice(0,90000);
+ const candidates=[];
+ for(const match of text.matchAll(/https:\/\/wa\.me\/(55\d{10,11})\?text=([^\s"<>]+)/g)){
+  let s;
+  try{s=decodeURIComponent(match[2].replace(/\+/g,' ')).replace(/\u00a0/g,' ')}catch{continue}
+  if(!s.includes(p.originalCode)||!s.includes(p.name)||money(s.match(/^Valor total: .+$/m)?.[0])!==p.total)continue;
+  const dt=s.match(/^Data: (\d{2})\/(\d{2})\/(\d{4})\nHorário: ((?:[01]\d|2[0-3]):[0-5]\d)\nModalidade: (Entrega|Retirada)\s*$/m);
+  if(!dt||!p.title.endsWith(dt[1]+'/'+dt[2]+'/'+dt[3]))continue;
+  const date=dt[3]+'-'+dt[2]+'-'+dt[1];
+  if(!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date)continue;
+  const address=dt[5]==='Entrega'?scrub(s.match(/^Endereço para entrega: (.+)$/m)?.[1],500):'';
+  if(dt[5]==='Entrega'&&!address)continue;
+  candidates.push({contact:{phone:match[1],at:date+'T'+dt[4]+':00-03:00',service:dt[5],address},message:s});
+ }
+ if(candidates.length!==2||candidates[0].message===candidates[1].message||
+    JSON.stringify(candidates[0].contact)!==JSON.stringify(candidates[1].contact))return p;
+ return {...p,...candidates[0].contact,headerSource:'Dados recuperados de dois resumos concordantes na tarefa. Confira com a comanda.',
+  missing:p.missing.filter(v=>!['Cliente/telefone','Data/horário','Modalidade/endereço'].includes(v))};
+}
 const previous = new WeakMap();
 export function inspectTask(task){
  const original=parseTask(task,true);
- const parsed=parseTask(task,false);
+ const standard=parseTask(task,false);
+ const parsed=recoverHeader(task,standard);
+ if(parsed!==standard&&standard.updated){
+  previous.set(parsed,digest(JSON.stringify(standard)));
+  return parsed;
+ }
  if(original.updated && original.missing.length && parsed.missing.length<original.missing.length){
   previous.set(parsed,digest(JSON.stringify(original)));
  }

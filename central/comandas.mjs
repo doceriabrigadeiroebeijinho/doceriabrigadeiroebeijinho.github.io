@@ -9,7 +9,7 @@ const isPng = data => data.length>=45 &&
 async function prepare(sql){
  await sql("CREATE TABLE IF NOT EXISTS clickup_comandas (task_id TEXT PRIMARY KEY, file_id TEXT NOT NULL, sha TEXT NOT NULL, bytes INTEGER NOT NULL, png TEXT NOT NULL, actor TEXT NOT NULL, copied_at INTEGER DEFAULT(unixepoch()))");
 }
-async function download(file,fetcher){
+async function download(file,fetcher,team){
  // Use only the URL returned by ClickUp for the exact staged attachment.
  // The ClickUp API credential is never forwarded to the file host.
  const choices = [...new Set([file.url_w_query,file.url,file.url_w_host].filter(Boolean))];
@@ -17,8 +17,9 @@ async function download(file,fetcher){
  for(const raw of choices){
   let url;
   try{url=new URL(raw)}catch{continue}
+  const ownCdn=/^\d+$/.test(team)&&url.hostname==='t'+team+'.p.clickup-attachments.com';
   if(url.protocol!=='https:'||url.username||url.password||url.port||
-   !/^attachments(?:-[a-z0-9]+)?\.clickup\.com$/.test(url.hostname))continue;
+   (!ownCdn&&!/^attachments2?\.clickup\.com$/.test(url.hostname)))continue;
   const res=await fetcher(url.href,{method:'GET',redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(12000)});
   if(!res.ok||!res.body){reason='ClickUp não liberou a comanda (HTTP '+res.status+').';continue}
   if(Number(res.headers.get('content-length'))>maxBytes)fail('Arquivo acima do limite para esta cópia.',413);
@@ -57,7 +58,7 @@ export async function comandaAction(sql,user,b,fetcher=fetch){
    if(data.id!==b.id||String(data.list?.id)!==list||digest(JSON.stringify(inspectTask(data)))!==row.fingerprint)fail('Tarefa alterada. Confira a origem.',409);
    const source=data.attachments?.find(a=>a.id===file.id);
    if(!source)fail('Arquivo de origem diferente.',409);
-   const png=await download(source,fetcher);
+   const png=await download(source,fetcher,String(data.team_id||"90171596544"));
    const sha=digest(png);
    await sql('INSERT OR IGNORE INTO clickup_comandas(task_id,file_id,sha,bytes,png,actor) SELECT id,?,?,?,?,? FROM clickup_migration_stage WHERE id=? AND fingerprint=?',file.id,sha,png.length,png.toString('base64'),user.uid,b.id,row.fingerprint);
    saved=await read();
