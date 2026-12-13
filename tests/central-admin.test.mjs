@@ -215,7 +215,7 @@ test('conversa encaminha urgência, entrega sem frete e personalização, com pe
  const sql=db(t),base={action:'conversaSimular',requestId:'b0000000-0000-4000-8000-000000000002'},prefix=['Docinhos','Brigadeiro','25','Branca','Não','Teste'];
  const urgent=await adminAction(sql,admin,{...base,messages:[...prefix,'11/01/2035','10:00','Confirmar']},now);
  assert.equal(urgent.status,'handoff');assert.match(urgent.reason,/72 horas/);
- const delivery=await adminAction(sql,admin,{...base,requestId:'b0000000-0000-4000-8000-000000000003',messages:[...prefix,'15/01/2035','15:00','Entrega','30000-000','Rua fictícia 10']},now);
+ const delivery=await adminAction(sql,admin,{...base,requestId:'b0000000-0000-4000-8000-000000000003',messages:[...prefix,'15/01/2035','15:00','Entrega','30000-000','10']},now);
  assert.match(delivery.reason,/Frete/);
  const cake=await adminAction(sql,admin,{...base,requestId:'b0000000-0000-4000-8000-000000000004',messages:['Bolo','Bolo P','Branca','Clássico','Brigadeiro com Ninho','Outra decoração']},now);
  assert.equal(cake.status,'handoff');
@@ -228,4 +228,39 @@ test('conversa monta bolo e doces em um orçamento, sem confiar em valores digit
  const sql=db(t),b={action:'conversaSimular',requestId:'b0000000-0000-4000-8000-000000000005',messages:['Bolo','Bolo P','Branca','Clássico','Brigadeiro com Ninho','Sem adicional','Sim','Docinhos','Brigadeiro','25','Branca','Não','Teste','15/01/2035','15:00','Retirada','Cartão','Sem observações','Confirmar']};
  const result=await adminAction(sql,admin,b,now);assert.equal(result.status,'ready');
  const [o]=(await list(sql,admin)).orders;assert.equal(JSON.parse(o.details).items.length,2);assert.ok(o.total>0);assert.equal(o.paid,0);
+});
+
+test('frete compartilhado: ida e volta, arredondamento, raio e falhas',async()=>{
+ const {deliveryTariff,fixtureQuote}=await import('../central/shipping.mjs');
+ assert.equal(deliveryTariff(7.4).feeCents,1600);assert.equal(deliveryTariff(12).feeCents,2400);
+ assert.equal(deliveryTariff(50).feeCents,10000);assert.ok(deliveryTariff(50.01).error);
+ for(const x of [NaN,-1,Infinity,null])assert.ok(deliveryTariff(x).error);
+ for(const n of ['30','40','50'])assert.ok(fixtureQuote('00000000',n).error);
+});
+test('atendimento com entrega calcula orçamento integral, mantém frete sem desconto e salva uma vez',async t=>{
+ const sql=db(t),base={action:'conversaSimular',requestId:'b1000000-0000-4000-8000-000000000001'};
+ const prefix=['Docinhos','Brigadeiro','100','Branca','Não','Teste','15/01/2035','15:00','Entrega','00000-000','10'];
+ const q=await adminAction(sql,admin,{...base,messages:prefix},now);
+ assert.match(q.transcript.at(-1).text,/16,00/);
+ const msgs=[...prefix,'Confirmar endereço','Sem complemento','Pix','Sem observações'];
+ const r=await adminAction(sql,admin,{...base,messages:msgs},now);
+ assert.match(r.transcript.at(-1).text,/175,95/);assert.match(r.transcript.at(-1).text,/105,57/);
+ assert.equal((await list(sql,admin)).orders.length,0);
+ const done=await adminAction(sql,admin,{...base,messages:[...msgs,'Confirmar']},now);
+ assert.equal(done.status,'ready');
+ const [o]=(await list(sql,admin)).orders;assert.equal(o.service,'Entrega');assert.equal(o.total,17595);assert.equal(o.deposit,10557);assert.equal(o.paid,0);assert.equal(o.stage,'analise');assert.match(o.address,/Rua fictícia/);
+ assert.equal(JSON.parse(o.details).summary.deliveryCents,1600);
+ assert.equal((await adminAction(sql,admin,{...base,messages:[...msgs,'Confirmar']},now)).code,done.code);
+ assert.equal((await list(sql,admin)).orders.length,1);
+});
+test('cotação pública exige autorização, usa provedor no servidor, cache e expiração segura',async t=>{
+ const sql=db(t),base={action:'conversaSimular',requestId:'b1000000-0000-4000-8000-000000000002',shippingMode:'public'};
+ const prefix=['Docinhos','Brigadeiro','100','Branca','Não','Teste','15/01/2035','15:00','Entrega','30000-000','10'];
+ let calls=0;const provider=async()=>{calls++;return {oneWayKm:5.2,feeCents:1200,address:'Estabelecimento público fictício, 10'}};
+ await assert.rejects(adminAction(sql,admin,{...base,messages:prefix},now,provider));assert.equal(calls,0);
+ const b={...base,publicAddressConfirmed:true,messages:prefix};
+ const q=await adminAction(sql,admin,b,now,provider);assert.match(q.transcript.at(-1).text,/12,00/);
+ await adminAction(sql,admin,{...b,messages:[...prefix,'Confirmar endereço']},now,provider);assert.equal(calls,1);
+ const expired=await adminAction(sql,admin,{...b,messages:[...prefix,'Confirmar endereço','Sem complemento','Pix','Sem observações','Confirmar']},now+901000,provider);
+ assert.equal(expired.status,'handoff');assert.match(expired.reason,/expirado/);assert.equal((await list(sql,admin)).orders.length,0);
 });

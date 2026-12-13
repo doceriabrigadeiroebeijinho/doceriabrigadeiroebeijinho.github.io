@@ -43,9 +43,9 @@ export async function adminOverview(sql,user){
   return {customers,totals:totals[0],ledger,accounts:accounts.filter(a=>a.uid!==LOCAL_COURIER_UID),courier:await localCourier(sql),courierDefaults:courierDefaults()};
 }
 
-export async function adminAction(sql,user,b,now=Date.now()){
+export async function adminAction(sql,user,b,now=Date.now(),quoteProvider=null){
   adminOnly(user);
-  if(['conversaSimular','conversaPendencias','conversaResolver'].includes(b.action))return conversationAction(sql,user,b,now);
+  if(['conversaSimular','conversaPendencias','conversaResolver'].includes(b.action))return conversationAction(sql,user,b,now,quoteProvider);
   if(b.action==='simularEntrada')return simulateIntake(sql,user,b,now);
   if(b.action==='agendaConsultar'){
     let range;

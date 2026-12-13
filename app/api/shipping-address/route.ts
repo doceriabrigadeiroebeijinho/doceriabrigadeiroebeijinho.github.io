@@ -1,6 +1,4 @@
-const RATE_PER_KM = 1;
-const ROUNDING_STEP = 2;
-const MAX_RADIUS_KM = 50;
+import { deliveryTariff } from "../../../central/shipping.mjs";
 const ORIGIN = { lat: -20.0109557, lon: -44.0094064 } as const;
 const TIMEOUT = 5000;
 
@@ -246,21 +244,10 @@ export async function POST(request: Request) {
       );
     }
 
-    if (oneWayKm > MAX_RADIUS_KM) {
-      return Response.json(
-        {
-          error:
-            "No momento, atendemos entregas em um raio de até 50 km da doceria.",
-        },
-        { status: 422 },
-      );
-    }
-
-    // A taxa usa a distância real da rota de carro em ida + volta.
-    // O valor final é arredondado para cima até o próximo valor par.
-    const roundTripKm = oneWayKm * 2;
-    const calculatedFee = roundTripKm * RATE_PER_KM;
-    const fee = Math.ceil(calculatedFee / ROUNDING_STEP) * ROUNDING_STEP;
+    const tariff = deliveryTariff(oneWayKm);
+    if ("error" in tariff) return Response.json({error:tariff.error},{status:422});
+    const roundTripKm=tariff.roundTripKm;
+    const fee=tariff.feeCents/100;
 
     return Response.json(
       {
@@ -269,7 +256,7 @@ export async function POST(request: Request) {
         roundTripKm,
         locatedAddress: destination.locatedAddress,
         approximate: destination.approximate,
-        freeShippingEligible: oneWayKm >= 0 && oneWayKm <= 12,
+        freeShippingEligible: tariff.freeShippingEligible,
       },
       { headers: { "Cache-Control": "no-store" } },
     );

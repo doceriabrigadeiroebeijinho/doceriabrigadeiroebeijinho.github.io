@@ -3,6 +3,7 @@ import {appointment,catalogAmount,saveConversationIntake} from './orders.mjs';
 import {sweetGroups,cakeSizeCatalog} from '../app/catalogo/dados';
 import {wrapperOptions,cakeDecorationOptions} from '../app/catalogo/opcoes';
 import {validDay,todayBH,shiftDay} from './planner.mjs';
+import {fixtureQuote,validateQuote} from './shipping.mjs';
 const norm=v=>v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
 const eq=(a,b)=>norm(a)===norm(b);
 const money=c=>(c/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
@@ -25,27 +26,29 @@ const steps={
   date:()=>['Para qual data? Informe dia/mês/ano ou use amanhã.',['Daqui a 7 dias']],
   time:()=>['Qual horário? Use intervalos de 30 minutos.',['08:00','10:00','15:00']],
   service:()=>['Será entrega ou retirada?',['Entrega','Retirada']],
-  cep:()=>['Qual CEP fictício da entrega?',[]],
-  address:()=>['Informe um endereço fictício completo.',[]],
+  cep:()=>['Qual CEP da entrega? Na simulação, use 00000-000. No modo público, informe apenas o CEP de um estabelecimento público.',['00000-000']],
+  address:()=>['Qual o número do endereço? Na simulação, use 10.',['10']],
+  confirmAddress:d=>['Endereço: '+d.quote.address+'\nFrete '+(d.quote.mode==='fixture'?'simulado':'calculado')+': '+money(d.quote.feeCents)+' ('+d.quote.oneWayKm.toFixed(1)+' km de ida). Está correto?',['Confirmar endereço','Corrigir endereço']],
+  complement:()=>['Tem complemento ou ponto de referência? Use somente dados fictícios.',['Sem complemento']],
   payment:()=>['Qual forma de pagamento?',['Pix','Cartão']],
   note:()=>['Alguma personalização ou observação?',['Sem observações','Tenho foto de referência']],
   review:d=>[summary(d)+'\nOs valores são uma estimativa do catálogo de testes. A disponibilidade e o pagamento precisam ser conferidos. Posso registrar a solicitação?',['Confirmar','Corrigir','Falar com atendente']]
 };
 function summary(d){
   const items=d.items||[],subtotal=items.reduce((s,i)=>s+catalogAmount(i),0);
-  const pix=d.payment==='Pix'?subtotal*.03:0,price=subtotal-pix;
+  const pix=d.payment==='Pix'?subtotal*.03:0,price=subtotal-pix+(d.quote?.feeCents||0)/100;
   const total=Math.round(price*100),deposit=Math.round(price*.6*100);
   return ['Resumo da solicitação:',...items.map(i=>i.quantity+' × '+i.name+' — '+i.variant),
     'Data: '+(d.date||'não informada')+' '+(d.time||''),'Atendimento: '+(d.service||'não informado'),
     'Produtos: '+money(Math.round(subtotal*100)),...(pix?['Desconto Pix: '+money(Math.round(pix*100))]:[]),
-    'Total sem frete: '+money(total),'Sinal de 60%: '+money(deposit),'Restante: '+money(total-deposit)].join('\n');
+    'Frete: '+money(d.quote?.feeCents||0),'Total: '+money(total),'Sinal de 60%: '+money(deposit),'Restante: '+money(total-deposit)].join('\n');
 }
 function draftOrder(d){
-  const subtotal=d.items.reduce((s,i)=>s+catalogAmount(i),0),pix=d.payment==='Pix'?subtotal*.03:0,price=subtotal-pix;
-  return {name:'Simulação — '+d.name,phone:'31900000000',service:'Retirada',address:'',eventDate:d.date,eventTime:d.time,
+  const subtotal=d.items.reduce((s,i)=>s+catalogAmount(i),0),pix=d.payment==='Pix'?subtotal*.03:0,fee=d.quote?.feeCents||0,price=subtotal-pix+fee/100;
+  return {name:'Simulação — '+d.name,phone:'31900000000',service:d.service,address:d.service==='Entrega'?[d.quote.address,d.complement].filter(Boolean).join(' · '):'',eventDate:d.date,eventTime:d.time,
     items:d.items.map(i=>({...i,totalCents:Math.round(catalogAmount(i)*100)})),paymentMethod:d.payment,
     personalization:{manual:d.note||''},totalCents:Math.round(price*100),
-    summary:{deliveryCents:0,couponDiscountCents:0,pixDiscountCents:Math.round(pix*100),depositCents:Math.round(price*.6*100)}};
+    summary:{deliveryCents:fee,couponDiscountCents:0,pixDiscountCents:Math.round(pix*100),depositCents:Math.round(price*.6*100),...(d.quote?{shippingQuote:{mode:d.quote.mode,oneWayKm:d.quote.oneWayKm,feeCents:fee}}:{})}};
 }
 function dateValue(v,now){
   const n=norm(v);
@@ -61,7 +64,7 @@ function faq(n){
   if(/^(cardapio|catalogo|site|ver cardapio)\??$/.test(n))return 'Confira o catálogo em '+shop;
   return '';
 }
-export function replayConversation(messages,now=Date.now()){
+export function replayConversation(messages,now=Date.now(),quotes={}){
   if(!Array.isArray(messages)||messages.length>40||messages.some(v=>typeof v!=='string'||!v.trim()||v.length>500))fail('Conversa de teste inválida.');
   let step='category',status='collecting',reason='',d={items:[]};
   const transcript=[];
@@ -123,9 +126,20 @@ export function replayConversation(messages,now=Date.now()){
     }else if(step==='service'){
       const service=find(['Entrega','Retirada'],v);if(!service){invalid();continue;}d.service=service;step=service==='Entrega'?'cep':'payment';
     }else if(step==='cep'){
-      if(!/^\d{5}-?\d{3}$/.test(v)){invalid();continue;}d.cep=v;step='address';
+      if(!/^\d{5}-?\d{3}$/.test(v)){invalid();continue;}d.cep=v.replace(/\D/g,'');step='address';
     }else if(step==='address'){
-      if(v.length<6||v.length>250){invalid();continue;}d.address=v;handoff('Frete precisa de cálculo e validação antes de apresentar o total');continue;
+      if(!/^\d{1,6}[a-z]?$/i.test(v)){invalid();continue;}
+      d.number=v.toUpperCase();const key=d.cep+':'+d.number;
+      if(!Object.hasOwn(quotes,key)){status='quoting';break;}
+      const q=quotes[key];
+      if(q.error){handoff(q.error);continue;}
+      d.quote=q;d.address=q.address;step='confirmAddress';
+    }else if(step==='confirmAddress'){
+      if(n==='corrigir endereco'){delete d.quote;delete d.address;step='cep';}
+      else if(n==='confirmar endereco')step='complement';else{invalid();continue;}
+    }else if(step==='complement'){
+      if(v.length>100){invalid();continue;}
+      d.complement=n==='sem complemento'?'':v;step='payment';
     }else if(step==='payment'){
       const method=find(['Pix','Cartão'],v);if(!method){invalid();continue;}d.payment=method;step='note';
     }else if(step==='note'){
@@ -144,7 +158,7 @@ export function replayConversation(messages,now=Date.now()){
 async function ensureHandoffs(sql){
   await sql("CREATE TABLE IF NOT EXISTS intake_sim_handoffs (id TEXT PRIMARY KEY, actor TEXT NOT NULL, reason TEXT NOT NULL, summary TEXT NOT NULL CHECK(json_valid(summary)), created_at INTEGER NOT NULL DEFAULT(unixepoch()), resolved INTEGER NOT NULL DEFAULT 0)");
 }
-export async function conversationAction(sql,user,b,now=Date.now()){
+export async function conversationAction(sql,user,b,now=Date.now(),quoteProvider=null){
   if(user?.role!=='admin')fail('Acesso exclusivo da administração.',403);
   if(b.action==='conversaPendencias'){
     const [table]=await sql("SELECT name FROM sqlite_master WHERE type='table' AND name='intake_sim_handoffs'");
@@ -158,14 +172,43 @@ export async function conversationAction(sql,user,b,now=Date.now()){
     return {resolved:true};
   }
   if(typeof b.requestId!=='string'||!/^[a-f0-9-]{36}$/i.test(b.requestId))fail('Simulação inválida.');
-  const r=replayConversation(b.messages,now);
+  const mode=b.shippingMode||'fixture';
+  if(!['fixture','public'].includes(mode))fail('Modo de cotação inválido.');
+  const quotes={};
+  let r=replayConversation(b.messages,now,quotes);
+  if(r.status==='quoting'){
+    await sql("CREATE TABLE IF NOT EXISTS intake_sim_quotes (id TEXT PRIMARY KEY, actor TEXT NOT NULL, session TEXT NOT NULL, quote TEXT NOT NULL CHECK(json_valid(quote)), expires INTEGER NOT NULL)");
+    // Limita consultas externas ao mesmo administrador; não armazena conversa nem endereço residencial.
+    await sql("DELETE FROM intake_sim_quotes WHERE expires<?",Math.floor(now/1000)-86400);
+    for(let i=0;i<4&&r.status==='quoting';i++){
+      const {cep,number}=r.draft,key=cep+':'+number;
+      const id=digest(JSON.stringify([user.uid,b.requestId,mode,key]));
+      const [cached]=await sql("SELECT quote,expires FROM intake_sim_quotes WHERE id=? AND actor=?",id,user.uid);
+      if(cached)quotes[key]=cached.expires<=Math.floor(now/1000)?{error:'Frete expirado. Inicie nova conversa para atualizar o orçamento.'}:JSON.parse(cached.quote);
+      else{
+        if(mode==='public'){
+          if(b.publicAddressConfirmed!==true||!quoteProvider)fail('Use apenas um endereço público autorizado para o teste.',400);
+          const bucket=Math.floor(now/600000),rateKey=digest('public-shipping:'+user.uid+':'+bucket);
+          const [rate]=await sql('INSERT INTO attempts(key,n,expires) VALUES(?,1,?) ON CONFLICT(key) DO UPDATE SET n=n+1 RETURNING n',rateKey,(bucket+1)*600);
+          if(rate.n>5)fail('Limite de cinco consultas públicas em dez minutos.',429);
+        }
+        const raw=mode==='fixture'?fixtureQuote(cep,number):await quoteProvider(cep,number);
+        const q=validateQuote(raw,mode);
+        const rows=await sql('INSERT INTO intake_sim_quotes(id,actor,session,quote,expires) VALUES(?,?,?,?,?) ON CONFLICT(id) DO NOTHING RETURNING quote',id,user.uid,b.requestId,JSON.stringify(q),Math.floor(now/1000)+900);
+        const [saved]=rows.length?rows:await sql('SELECT quote FROM intake_sim_quotes WHERE id=?',id);
+        quotes[key]=JSON.parse(saved.quote);
+      }
+      r=replayConversation(b.messages,now,quotes);
+    }
+    if(r.status==='quoting')fail('Limite de correções de endereço nesta simulação. Inicie nova conversa.',409);
+  }
   let code=null,handoff=null;
   if(r.status==='ready')code=await saveConversationIntake(sql,user,r.order,b.requestId,now);
   if(r.status==='handoff'){
     await ensureHandoffs(sql);
     handoff='CHAT-'+digest(user.uid+':'+b.requestId).slice(0,24);
     // Armazena resumo de teste, nunca a conversa integral.
-    const d=r.draft,summary=JSON.stringify({items:d.items,name:d.name||'',date:d.date||'',time:d.time||'',service:d.service||'',cep:d.cep||'',address:d.address||'',note:d.note||'',inProgress:{kind:d.kind||'',cake:d.cake||'',mass:d.mass||'',tier:d.tier||'',filling:d.filling||''}});
+    const d=r.draft,summary=JSON.stringify({items:d.items,name:d.name||'',date:d.date||'',time:d.time||'',service:d.service||'',cep:d.cep||'',address:d.address||'',number:d.number||'',note:d.note||'',inProgress:{kind:d.kind||'',cake:d.cake||'',mass:d.mass||'',tier:d.tier||'',filling:d.filling||''}});
     await sql('INSERT INTO intake_sim_handoffs(id,actor,reason,summary) VALUES(?,?,?,?) ON CONFLICT(id) DO NOTHING',handoff,user.uid,r.reason,summary);
   }
   return {status:r.status,reason:r.reason,transcript:r.transcript,code,handoff};

@@ -1,6 +1,7 @@
 import {enabled,query} from '../../../../central/store.mjs';
 import {current,sameSite} from '../../../../central/auth.mjs';
 import {adminOverview,adminAction} from '../../../../central/admin.mjs';
+import {quotePublicAddress} from './shipping';
 
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
@@ -15,7 +16,7 @@ async function handle(req: Request){
     if(raw.length>60000)return Response.json({error:'Dados muito longos.'},{status:413,headers});
     let input;
     try{input=JSON.parse(raw);}catch{return Response.json({error:'JSON inválido.'},{status:400,headers});}
-    return Response.json(await adminAction(query,user,input),{headers});
+    return Response.json(await adminAction(query,user,input,Date.now(),quotePublicAddress),{headers});
   }catch(e){
     const err=e as Error & {status?:number};
     return Response.json({error:err.status?err.message:'Central administrativa indisponível. Confira a migração do banco de testes.'},{status:err.status||503,headers});
