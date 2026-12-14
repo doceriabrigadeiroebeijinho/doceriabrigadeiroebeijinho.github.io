@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { COUPONS, cakeDecorationOptions, wrapperOptions } from "./catalogo/opcoes";
+import { splitAmount } from "../central/split-amount.mjs";
 import { Collection } from "./natal/Collection";
 import { ordersClosed, ORDERS_CLOSED_MESSAGE } from "./natal/deadline";
 import { allowedOrderTime, localDateBH, NOTICE_MESSAGE } from "./catalogo/prazo";
@@ -457,8 +458,9 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   );
   const regularOrderTotal = discountedRegularSubtotal + deliveryFee;
   const total = regularOrderTotal;
-  const deposit = regularOrderTotal * 0.6;
-  const balance = regularOrderTotal * 0.4;
+  const { depositCents, balanceCents } = splitAmount(regularOrderTotal);
+  const deposit = depositCents / 100;
+  const balance = balanceCents / 100;
 
   const addItem = (item: Omit<CartItem, "key">) => {
     const key = `${item.id}::${item.variant}`;
@@ -1289,8 +1291,8 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
             pixDiscountCents: Math.round(pixDiscount * 100),
             deliveryCents: Math.round(deliveryFee * 100),
             totalCents: Math.round(total * 100),
-            depositCents: Math.round(deposit * 100),
-            balanceCents: Math.round(balance * 100),
+            depositCents,
+            balanceCents,
             balancePaymentMethod,
           },
           personalization: { phrase: details.phrase, age: details.age, decoration: details.decoration, colors: details.colors },
@@ -1333,8 +1335,8 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
           pixDiscountCents: Math.round(pixDiscount * 100),
           deliveryCents: Math.round(deliveryFee * 100),
           totalCents: Math.round(total * 100),
-          depositCents: Math.round(deposit * 100),
-          balanceCents: Math.round(balance * 100),
+          depositCents,
+          balanceCents,
         },
         status: "Solicitação recebida — aguardando confirmação da data e da entrada",
       });
@@ -2942,7 +2944,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                       <div className="payment-split">
                         <div>
                           <span>Entrada do pedido · 60%</span>
-                          <strong>{formatMoney(regularOrderTotal * 0.6)}</strong>
+                          <strong>{formatMoney(deposit)}</strong>
                         </div>
                         <div>
                           <span>Restante do pedido · 40%</span>

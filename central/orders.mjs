@@ -1,3 +1,4 @@
+import {splitAmount} from './split-amount.mjs';
 import {fail,digest} from './store.mjs';
 import {captureProfile} from './intake-profile.mjs';
 import {isCalendarBlocked} from './calendar-sync.mjs';
@@ -86,7 +87,7 @@ async function storeIntake(sql,user,b,agenda,now,simulation=null){
   const discount=subtotal*((COUPONS[coupon]||0)/100);
   const pix=b.paymentMethod.startsWith('Pix')?(subtotal-discount)*0.03:0;
   const value=subtotal-discount-pix+fee/100;
-  const total=Math.round(value*100),deposit=Math.round(value*0.6*100);
+  const {totalCents:total,depositCents:deposit}=splitAmount(value);
   if(total!==b.totalCents || deposit!==b.summary.depositCents || Math.round(pix*100)!==b.summary.pixDiscountCents
     ||Math.round(discount*100)!==b.summary.couponDiscountCents) fail('Confira o total e o sinal.');
   const flags=[];
@@ -157,3 +158,4 @@ export async function receiveWebsiteTest(sql,user,b,now=Date.now()){
  const requestId=digest(JSON.stringify(order)).slice(0,36);
  return storeIntake(sql,user,order,null,now,{requestId,source:'site-simulacao',attachments:[]});
 }
+
