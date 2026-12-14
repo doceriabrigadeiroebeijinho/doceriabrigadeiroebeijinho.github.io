@@ -36,7 +36,7 @@ export default function ImportedDirectory({api,mode,search,revision}){
    <h2>{clients?'Clientes do ClickUp':'Pedidos do ClickUp'}</h2>
    <span>{clients?count(groups.length,'contato')+' · ':''}{count(matches.length,'pedido')} · {count(files,'comanda')}</span>
   </div>
-  <p>Histórico para consulta. Abra uma linha para conferir os dados e a comanda. Os pagamentos ainda precisam de conferência.</p>
+  <p>Histórico para consulta. Abra uma linha para conferir os dados e a comanda. Consulte as conferências de pagamento na aba Financeiro.</p>
   {!clients&&<label>Exibir pedidos importados<select value={stage} onChange={e=>setStage(e.target.value)}>
    <option value="all">Todos ({rows.length})</option>
    <option value="open">Em progresso ou pendentes ({searchRows(rows,'','open').length})</option>

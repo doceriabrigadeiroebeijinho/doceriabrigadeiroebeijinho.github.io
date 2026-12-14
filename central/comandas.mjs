@@ -35,7 +35,7 @@ async function download(file,fetcher,team){
  }
  fail(reason,502);
 }
-function verify(saved){
+export function verifyComanda(saved){
  const data=Buffer.from(saved.png,'base64');
  if(data.length!==saved.bytes||digest(data)!==saved.sha||!isPng(data))fail('A conferência do arquivo falhou.',409);
  return data;
@@ -66,6 +66,6 @@ export async function comandaAction(sql,user,b,fetcher=fetch){
   }
  }else if(b.action!=='comandaLer')fail('Ação inválida.');
  if(!saved||saved.file_id!==file.id)fail('Comanda indisponível.',404);
- verify(saved);
+ verifyComanda(saved);
  return {bytes:saved.bytes,sha:saved.sha,...(b.action==='comandaLer'?{png:saved.png}:{})};
 }
