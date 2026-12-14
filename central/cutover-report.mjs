@@ -26,7 +26,8 @@ export async function compareCopies(api,progress,stopped=()=>false){
   const r=local.get(id),s=source.get(id),d=details.get(id),issues=[];
   if(!r)issues.push('Falta copiar para a Central');
   if(!s)issues.push('Ausente na lista atual do ClickUp');
-  if(r&&s&&!d.match)issues.push('Dados diferentes na origem');
+  if(r&&s&&!d.match)issues.push(d.statusOnly?'Mudança restrita à situação ou data de edição no ClickUp':'Dados diferentes na origem');
+  if(r?.confirmed&&s&&d?.sourceStatus!=='concluído')issues.push('Entrega confirmada na Central. ClickUp — '+d.sourceStatus);
   if(!s?.code||!r?.code||r.duplicate||codes.get(s.code)>1)issues.push('Conferir código original');
   if(r?.inOrders)issues.push('Código já existe nos pedidos operacionais');
   if(s&&!d.verified)issues.push('Comanda ausente ou inválida');

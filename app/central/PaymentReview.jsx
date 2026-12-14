@@ -14,6 +14,15 @@ export default function PaymentReview({api,revision}){
   api({action:'conferenciaListar'}).then(r=>{if(current)setRows(r.rows)}).catch(e=>{if(current)warn(e.message)});
   return ()=>{current=false};
  },[api,revision]);
+ async function confirmDelivery(r){
+  if(busy)return;
+  lock(true);warn('');notify('');
+  try{
+   const data=await api({action:'migracaoEntregue',id:r.id,fingerprint:r.fingerprint,revision:r.revision,checked:true});
+   setRows(old=>old.map(x=>x.id===r.id?{...x,importedStatus:x.status,status:'concluído',deliveryConfirmedAt:data.confirmedAt}:x));
+   notify(r.code+' · Entrega confirmada na Central. O ClickUp permanece inalterado.');
+  }catch(err){warn(err.message)}finally{lock(false)}
+ }
  async function save(e,r){
   e.preventDefault();if(busy)return;
   const form=new FormData(e.currentTarget),value=String(form.get('amount')).trim().replace(',','.');
@@ -42,7 +51,7 @@ export default function PaymentReview({api,revision}){
   <p>Os valores abaixo ficam separados do caixa de testes. Confira os recebimentos no extrato ou nos comprovantes. O status da entrega não confirma o pagamento.</p>
   {checked.length>0&&<div className="bb-admin-fields bb-money"><span>Recebido nos pedidos conferidos<b>{brl(checked.reduce((s,r)=>s+r.paid,0))}</b></span><span>Saldo dos pedidos conferidos<b>{brl(checked.reduce((s,r)=>s+r.total-r.paid,0))}</b></span></div>}
   <div className="bb-actions"><label>Nome ou código<input type="search" value={term} onChange={e=>search(e.target.value)}/></label>
-   <label>Filtrar pedidos<select value={mode} onChange={e=>filter(e.target.value)}><option value="all">Todos</option><option value="open">Em aberto no ClickUp</option><option value="diff">Diferença nas parcelas</option><option value="waiting">A conferir</option><option value="done">Conferidos</option></select></label></div>
+   <label>Filtrar pedidos<select value={mode} onChange={e=>filter(e.target.value)}><option value="all">Todos</option><option value="open">Em aberto na Central</option><option value="diff">Diferença nas parcelas</option><option value="waiting">A conferir</option><option value="done">Conferidos</option></select></label></div>
   {message&&<p role="status">{message}</p>}{error&&<p role="alert">{error}</p>}
   {!show.length&&<p>Nenhum pedido neste filtro.</p>}
   {show.map(r=><details className="bb-admin-form" key={r.id+'-'+r.revision}>
@@ -51,6 +60,12 @@ export default function PaymentReview({api,revision}){
    {mismatch(r)&&<p className="bb-alert">Parcelas somadas {brl(r.deposit+r.balance)} · Total original {brl(r.total)} · Diferença {brl(r.deposit+r.balance-r.total)}. Confira os centavos antes de registrar.</p>}
    <a href={'https://app.clickup.com/t/'+encodeURIComponent(r.id)} target="_blank" rel="noopener noreferrer">Ver original no ClickUp</a>
    {verified(r)&&<p>Conferência {r.revision} · Recebido {brl(r.paid)} · {r.channel} · {r.evidence}</p>}
+   {r.deliveryConfirmedAt&&<p>Entrega confirmada na Central · Situação na cópia original do ClickUp — {r.importedStatus}</p>}
+   {verified(r)&&r.paid===r.total&&r.service==='Entrega'&&['pendente','em progresso'].includes(r.status)&&Date.parse(r.at)<=Date.now()&&<details>
+    <summary>Registrar entrega na Central</summary>
+    <p>O pedido quitado passará para o histórico da Central. O ClickUp ficará inalterado. Nenhum aviso será enviado.</p>
+    <button type="button" disabled={busy} onClick={()=>confirmDelivery(r)}>Confirmo a entrega de {r.code}</button>
+   </details>}
    {!valid(r)?<p>Confira o código, a duplicidade ou o total na origem.</p>:<form onSubmit={e=>save(e,r)}>
     <div className="bb-admin-fields">
      <label>Total já recebido (R$)<input name="amount" inputMode="decimal" placeholder="0,00" required/></label>

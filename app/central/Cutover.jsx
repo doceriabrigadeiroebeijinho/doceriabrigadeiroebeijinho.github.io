@@ -37,7 +37,7 @@ export default function Cutover({api,busy,lock,setBusy}){
    {review.map(r=><article className="bb-admin-line" key={r.id}><div>
     <b>{r.name||'Pedido'} · {r.code}</b>
     <p>{r.at&&r.at.slice(0,10).split('-').reverse().join('/')+' às '+r.at.slice(11,16)+' · '}{r.closed?'Histórico':r.closed===false?'Em aberto':'Sem cópia'}
-     {r.match&&r.reviewed&&(' · '+(r.balance===0?'Quitado':'Saldo '+money(r.balance)))}</p>
+     {(r.match||r.confirmed)&&r.reviewed&&(' · '+(r.balance===0?'Quitado':'Saldo '+money(r.balance)))}</p>
     {!!r.delta&&<p>Parcelas originais menos total do pedido {money(r.delta)}</p>}
     {r.issues.length>0&&<p className="bb-alert">{r.issues.join(' · ')}</p>}
    </div><a href={'https://app.clickup.com/t/'+encodeURIComponent(r.id)} target="_blank" rel="noopener noreferrer">Ver origem</a></article>)}

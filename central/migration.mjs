@@ -1,3 +1,4 @@
+import {deliveryReviews,applyDelivery} from './delivery-review.mjs';
 import {digest,fail} from './store.mjs';
 const clean=(v,n=250)=>typeof v==='string'?v.trim().slice(0,n):'';
 const scrub=(s,n=4000)=>clean(String(s||'').replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/gi,'$1').replace(/https?:\/\/[^\s<>]+/gi,'[link omitido]'),n);
@@ -193,8 +194,9 @@ export async function migrationAction(sql,user,b,reader=readClickup){
   const [files]=await sql("SELECT name FROM sqlite_master WHERE type='table' AND name='clickup_comandas'");
   const rows=await sql('SELECT id,snapshot,staged_at FROM clickup_migration_stage ORDER BY staged_at DESC,id LIMIT 100');
   const refs=new Map(files?(await sql('SELECT task_id,file_id,bytes FROM clickup_comandas WHERE task_id IN (SELECT id FROM clickup_migration_stage ORDER BY staged_at DESC,id LIMIT 100)')).map(r=>[r.task_id,r]):[]);
+  const deliveries=await deliveryReviews(sql);
   return {rows:rows.map(r=>{
-   const task=JSON.parse(r.snapshot),ref=refs.get(r.id);
+   const task=applyDelivery(JSON.parse(r.snapshot),deliveries),ref=refs.get(r.id);
    return {task,stagedAt:r.staged_at,bytes:ref&&task.attachments?.some(a=>a.id===ref.file_id)?ref.bytes:0};
   })};
  }

@@ -1,3 +1,4 @@
+import {deliveryReviews,applyDelivery} from './delivery-review.mjs';
 import {fail} from './store.mjs';
 
 const channels=['Pix','Cartão','Dinheiro','Misto','Sem recebimento'];
@@ -12,7 +13,7 @@ export async function reviewAction(sql,user,b){
   const hasReviews=await hasTable(sql,'clickup_payment_reviews');
   const rows=await sql(`SELECT s.id,s.fingerprint,
     json_extract(snapshot,'$.originalCode') AS code,json_extract(snapshot,'$.name') AS name,
-    json_extract(snapshot,'$.at') AS at,json_extract(snapshot,'$.status') AS status,
+    json_extract(snapshot,'$.service') AS service,json_extract(snapshot,'$.at') AS at,json_extract(snapshot,'$.status') AS status,
     json_extract(snapshot,'$.total') AS total,json_extract(snapshot,'$.deposit') AS deposit,
     json_extract(snapshot,'$.balance') AS balance,
     COUNT(*) OVER (PARTITION BY json_extract(snapshot,'$.originalCode')) AS copies
@@ -22,7 +23,8 @@ export async function reviewAction(sql,user,b){
      AND r.revision=(SELECT MAX(v.revision) FROM clickup_payment_reviews v WHERE v.id=s.id AND v.fingerprint=s.fingerprint)`:''}
     ORDER BY at,s.id LIMIT 1001`);
   if(rows.length>1000)fail('Mais de mil encomendas. Separe os lotes antes de conferir.',409);
-  return {rows:rows.map(row=>({...row,paid:row.paid??null,revision:row.revision??0}))};
+  const deliveries=await deliveryReviews(sql);
+  return {rows:rows.map(row=>({...applyDelivery(row,deliveries),paid:row.paid??null,revision:row.revision??0}))};
  }
  if(!staged||b.action!=='conferenciaSalvar'||b.checked!==true||typeof b.id!=='string'||typeof b.fingerprint!=='string'||
    !Number.isSafeInteger(b.revision)||b.revision<0||!Number.isSafeInteger(b.paid)||b.paid<0||

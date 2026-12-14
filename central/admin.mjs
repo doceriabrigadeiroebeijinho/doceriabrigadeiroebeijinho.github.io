@@ -1,3 +1,4 @@
+import {confirmDelivery} from './delivery-review.mjs';
 import {cutoverAction} from './cutover.mjs';
 import {reviewAction} from './reconciliation.mjs';
 import {randomUUID} from 'node:crypto';
@@ -51,6 +52,7 @@ export async function adminOverview(sql,user){
 /** @param {any} sql @param {any} user @param {any} b @param {number} [now] @param {((cep:string,number:string)=>Promise<any>)|null} [quoteProvider] */
 export async function adminAction(sql,user,b,now=Date.now(),quoteProvider=null){
   adminOnly(user);
+  if(b.action==='migracaoEntregue')return confirmDelivery(sql,user,b,now);
   if(['migracaoInventario','migracaoComparar'].includes(b.action))return cutoverAction(sql,user,b,now);
   if(['conferenciaListar','conferenciaSalvar'].includes(b.action))return reviewAction(sql,user,b);
   if(['calendarioSimular','calendarioBloquear','calendarioDesbloquear','calendarioSincronizar'].includes(b.action))return calendarAction(sql,user,b);

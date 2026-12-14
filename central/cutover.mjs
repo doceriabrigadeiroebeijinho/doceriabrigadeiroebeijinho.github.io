@@ -35,7 +35,7 @@ async function inventory(sql,user,reader,now){
   const closed=plain(r.status)==='concluido';
   const reviewed=r.copies===1&&!!r.code&&Number.isSafeInteger(r.total)&&r.total>0&&Number.isSafeInteger(r.paid)&&r.paid>=0&&r.paid<=r.total;
   const delta=[r.deposit,r.balance,r.total].every(Number.isSafeInteger)?r.deposit+r.balance-r.total:null;
-  return {id:r.id,code:r.code,name:r.name,at:r.at,closed,reviewed,total:r.total,delta,
+  return {id:r.id,code:r.code,name:r.name,at:r.at,closed,confirmed:!!r.deliveryConfirmedAt,reviewed,total:r.total,delta,
    paid:reviewed?r.paid:null,balance:reviewed?r.total-r.paid:null,duplicate:r.copies>1,
    inOrders:used.has(r.code),past:!closed&&!!r.at&&Date.parse(r.at)<now,
    signalDue:!closed&&reviewed&&Number.isInteger(r.deposit)&&r.paid<r.deposit,
@@ -53,13 +53,16 @@ export async function cutoverAction(sql,user,b,now=Date.now(),reader=readClickup
  const results=await Promise.all(batch.tasks.map(async t=>{
   const [saved]=staged?await sql('SELECT snapshot,fingerprint FROM clickup_migration_stage WHERE id=?',t.id):[];
   const match=!!saved&&digest(saved.snapshot)===saved.fingerprint&&digest(JSON.stringify(t))===saved.fingerprint;
+  const old=saved&&JSON.parse(saved.snapshot);
+  const statusOnly=!!old&&!match&&digest(saved.snapshot)===saved.fingerprint&&
+    digest(JSON.stringify({...t,status:old.status,updated:old.updated}))===saved.fingerprint;
   const attachment=t.attachments?.find(a=>a.name===t.originalCode+'-comanda.png');
   let verified=false;
   if(files&&attachment){
    const [file]=await sql('SELECT png,bytes,sha FROM clickup_comandas WHERE task_id=? AND file_id=?',t.id,attachment.id);
    if(file){try{verifyComanda(file);verified=true}catch{verified=false}}
   }
-  return {id:t.id,match,verified,fields:t.missing,extra:t.attachments?.length!==(attachment?1:0),archived:t.archived};
+  return {id:t.id,match,statusOnly,sourceStatus:t.status,verified,fields:t.missing,extra:t.attachments?.length!==(attachment?1:0),archived:t.archived};
  }));
  return {results};
 }

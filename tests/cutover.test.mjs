@@ -12,7 +12,7 @@ async function setup(t){
  const db=new DatabaseSync(':memory:');t.after(()=>db.close());
  const sql=async(q,...p)=>db.prepare(q).all(...p);
  db.exec('CREATE TABLE orders(code TEXT); CREATE TABLE clickup_comandas(task_id TEXT,file_id TEXT,sha TEXT,bytes INTEGER,png TEXT)');
- const tasks=Array.from({length:8},(_,i)=>({id:String(i),originalCode:'BB-'+i,name:'Teste',at:'2030-01-02T12:30:00-03:00',updated:'1',archived:i===7,
+ const tasks=Array.from({length:8},(_,i)=>({id:String(i),originalCode:'BB-'+i,service:'Entrega',name:'Teste',at:'2030-01-02T12:30:00-03:00',updated:'1',archived:i===7,
    status:i>=6?'concluído':'em progresso',total:10001,deposit:6001,balance:4001,missing:['Valores'],attachments:[{name:'BB-'+i+'-comanda.png',id:'png'+i}]}));
  const reader=async b=>{
   const list=tasks.filter(r=>r.archived===b.archived);
@@ -59,4 +59,32 @@ test('somente administradores podem comparar e o lote precisa corresponder à p�
  for(const role of ['cliente','entregador'])await assert.rejects(cutoverAction(null,{role},{action:'migracaoInventario'}),e=>e.status===403);
  const {api}=await setup(t);
  await assert.rejects(api({action:'migracaoComparar',page:0,archived:false,offset:0,signature:'errada'}),/lista mudou/);
+});
+
+import {confirmDelivery} from '../central/delivery-review.mjs';
+test('entrega local preserva a origem e a quitação e não pode ser repetida',async t=>{
+ const {db,tasks,run}=await setup(t);
+ db.exec('PRAGMA query_only=OFF');
+ const sql=async(q,...args)=>db.prepare(q).all(...args);
+ const b={id:'1',fingerprint:digest(JSON.stringify(tasks[1])),checked:true,revision:1};
+ const past=now+2*86400000;
+ await assert.rejects(confirmDelivery(sql,{role:'cliente'},b,past),e=>e.status===403);
+ await assert.rejects(confirmDelivery(sql,admin,b,past),e=>e.status===409);
+ await reviewAction(sql,admin,{...b,action:'conferenciaSalvar',paid:10001,channel:'Pix',evidence:'Teste'});
+ await assert.rejects(confirmDelivery(sql,admin,b,past),e=>e.status===409);
+ b.revision=2;
+ await assert.rejects(confirmDelivery(sql,admin,b,now),e=>e.status===409);
+ await confirmDelivery(sql,admin,b,past);
+ await assert.rejects(confirmDelivery(sql,admin,b,past),e=>e.status===409);
+ const [{snapshot}]=await sql("SELECT snapshot FROM clickup_migration_stage WHERE id='1'");
+ assert.equal(snapshot,JSON.stringify(tasks[1]));
+ const {rows}=await reviewAction(sql,admin,{action:'conferenciaListar'});
+ const paid=rows.find(x=>x.id==='1');assert.equal(paid.status,'concluído');assert.equal(paid.paid,10001);assert.equal(paid.revision,2);
+ const copies=await migrationAction(sql,admin,{action:'migracaoPreparados'});
+ assert.equal(copies.rows.find(x=>x.task.id==='1').task.status,'concluído');
+ tasks[1].status='pendente';tasks[1].updated='2';
+ const result=await run();assert.equal(result.open,5);
+ assert.match(result.rows.find(x=>x.id==='1').issues.join(' '),/restrita à situação/);
+ tasks[1].total=15000;
+ assert.match((await run()).rows.find(x=>x.id==='1').issues.join(' '),/Dados diferentes/);
 });
