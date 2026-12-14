@@ -119,6 +119,9 @@ if (payload.action === "reserve-whatsapp") return reserveWhatsApp_(payload.key);
 if (payload.action !== "new-order") {
 throw new Error("Ação inválida");
 }
+if (!validWebsiteOrderTime_(payload.eventDate,payload.eventTime,Date.now())) {
+throw new Error("Pedidos pelo site precisam de no mínimo 72 horas de antecedência. Escolha outra data ou horário.");
+}
 const spreadsheet = SETTINGS.spreadsheetId
 ? SpreadsheetApp.openById(SETTINGS.spreadsheetId)
 : SpreadsheetApp.getActiveSpreadsheet();
@@ -960,4 +963,13 @@ function reserveWhatsApp_(key) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function validWebsiteOrderTime_(date,time,now) {
+  if(typeof date!=="string"||typeof time!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^(?:[01]\d|2[0-3]):(?:00|30)$/.test(time)) return false;
+  const day=new Date(date+"T12:00:00Z");
+  if(!Number.isFinite(+day)||day.toISOString().slice(0,10)!==date) return false;
+  const at=Date.parse(date+"T"+time+":00-03:00");
+  if(!Number.isFinite(at)||at-now<72*3600000)return false;
+  return day.getUTCDay()===0?(time>="07:00"&&time<="08:30")||(time>="12:30"&&time<="16:00"):time>="08:00"&&time<="18:00";
 }
