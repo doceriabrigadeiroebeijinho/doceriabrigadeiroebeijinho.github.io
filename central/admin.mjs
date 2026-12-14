@@ -1,3 +1,4 @@
+import {reviewAction} from './reconciliation.mjs';
 import {randomUUID} from 'node:crypto';
 import {fail,digest,localCourier,LOCAL_COURIER_UID} from './store.mjs';
 import {configureCourier,courierDefaults} from './courier.mjs';
@@ -49,6 +50,7 @@ export async function adminOverview(sql,user){
 /** @param {any} sql @param {any} user @param {any} b @param {number} [now] @param {((cep:string,number:string)=>Promise<any>)|null} [quoteProvider] */
 export async function adminAction(sql,user,b,now=Date.now(),quoteProvider=null){
   adminOnly(user);
+  if(['conferenciaListar','conferenciaSalvar'].includes(b.action))return reviewAction(sql,user,b);
   if(['calendarioSimular','calendarioBloquear','calendarioDesbloquear','calendarioSincronizar'].includes(b.action))return calendarAction(sql,user,b);
   if(['comandaCopiar','comandaLer'].includes(b.action))return comandaAction(sql,user,b);
   if(['migracaoListar','migracaoDetalhe','migracaoPreparar','migracaoPreparados','migracaoLote','migracaoResumo'].includes(b.action))return migrationAction(sql,user,b);
@@ -170,3 +172,4 @@ export async function adminAction(sql,user,b,now=Date.now(),quoteProvider=null){
   }
   fail('Operação desconhecida.');
 }
+

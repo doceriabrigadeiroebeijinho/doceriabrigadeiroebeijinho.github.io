@@ -6,6 +6,7 @@ import Conversation from './Conversation';
 import Migration from './Migration';
 import ImportedDirectory from './ImportedDirectory';
 import CalendarSync from './CalendarSync';
+import PaymentReview from './PaymentReview';
 const money=n=>(Number(n||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const reais=n=>Number.isSafeInteger(n)?(n/100).toFixed(2):'';
 function cents(s){if(!/^\d+(\.\d{1,2})?$/.test(String(s)))throw new Error('Informe valores em reais com até duas casas decimais.');return Math.round(Number(s)*100);}
@@ -131,7 +132,8 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
       {orders.filter(o=>editable(o)&&[o.name,o.phone,o.code].join(' ').toLowerCase().includes(search.toLowerCase())).map(o=><div key={o.code} className="bb-admin-line"><div><b>{o.name}</b><p>{o.code} · {money(o.total)}</p></div><button type="button" className="soft" onClick={()=>edit(o)}>Editar pedido</button></div>)}
     </>}
     {info&&tab==='financeiro'&&<>
-      <h2>Resumo de encomendas não canceladas</h2>
+      <PaymentReview api={api} revision={revision}/>
+      <h2>Pedidos de teste da Central</h2>
       <div className="bb-admin-fields bb-money">{[['Total de solicitações',info.totals.total],['Recebido',info.totals.received],['Saldo a receber',info.totals.balance],['Sinais pendentes',info.totals.deposit_due]].map(([label,value])=><span key={label}>{label}<b>{money(value)}</b></span>)}</div>
       <p>Inclui orçamentos em análise; não representa faturamento fiscal nem saldo bancário.</p>
       <label>Buscar pedido com saldo<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label>
@@ -149,3 +151,4 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
     </>}
   </section>;
 }
+

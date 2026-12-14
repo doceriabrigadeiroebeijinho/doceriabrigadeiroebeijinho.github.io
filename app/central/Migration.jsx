@@ -9,7 +9,7 @@ function Detail({t,bytes}){
   {t.headerSource&&<p>{t.headerSource}</p>}
   {t.address&&<p>{t.address}</p>}
   <p>Total previsto: {money(t.total)} · Entrada prevista: {money(t.deposit)} · Saldo previsto: {money(t.balance)}</p>
-  <p><b>Recebido: não conferido.</b> {t.paymentReview}</p>
+  <p><b>Recebimentos</b> · Veja a conferência na aba Financeiro. Os valores importados são previsões.</p>
   <p style={{whiteSpace:'pre-wrap'}}>{t.items}</p><p style={{whiteSpace:'pre-wrap'}}>{t.personalization}</p>
   {t.customFields.length>0&&<p>Campos personalizados encontrados: {t.customFields.join(', ')}</p>}
   <p>{t.attachments===null?'Anexos ainda não inventariados.':bytes?'Comanda salva na central · '+bytes+' bytes':t.attachments.length+' anexo(s) na origem.'}</p>
@@ -141,3 +141,4 @@ export default function Migration({api}){
   {saved&&<><h3>Cópias isoladas (até 100 mais recentes)</h3>{!saved.length&&<p>Nenhuma cópia preparada.</p>}{saved.length>0&&<Archive rows={saved} busy={busy} api={api} refresh={()=>run({action:'migracaoPreparados'},r=>setSaved(r.rows))}/>}</>}
  </section>;
 }
+
