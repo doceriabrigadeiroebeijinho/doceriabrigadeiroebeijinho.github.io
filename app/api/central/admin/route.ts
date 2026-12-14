@@ -18,7 +18,7 @@ async function handle(req: Request){
     if(raw.length>60000)return Response.json({error:'Dados muito longos.'},{status:413,headers});
     let input;
     try{input=JSON.parse(raw);}catch{return Response.json({error:'JSON inválido.'},{status:400,headers});}
-    if(['arquivo','imagem','transferir'].includes(input.action))return Response.json(await transfer(query,user,input),{headers});
+    if(['arquivo','imagem'].includes(input.action))return Response.json(await transfer(query,user,input),{headers});
     if(!['clienteSalvar','agendaConsultar','pedidoCriar','pedidoEditar','registrarPagamento','entregadorConfigurar'].includes(input.action))return Response.json({error:'Operação indisponível.'},{status:403,headers});
     const result=await adminAction(query,user,input,Date.now());
     const calendar=await autoCalendarAfterMutation(query,user,input);

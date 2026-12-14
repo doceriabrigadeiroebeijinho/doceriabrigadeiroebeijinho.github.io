@@ -78,3 +78,5 @@ WHEN old.details IS NOT new.details OR old.name IS NOT new.name OR old.phone IS 
  'service',old.service,'address',old.address,'details',json(old.details),'total',old.total,'deposit',old.deposit,
  'paid',old.paid,'stage',old.stage,'review',old.review),new.actor);
 END;
+
+CREATE TABLE IF NOT EXISTS site_receipts(code TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,backup TEXT NOT NULL DEFAULT 'pendente',created_at INTEGER DEFAULT(unixepoch()));

@@ -1,7 +1,7 @@
-import {digest,fail,readSource} from './store.mjs';
+import {digest,fail} from './store.mjs';
 import {verifyComanda} from './comandas.mjs';
 import {captureProfile} from './intake-profile.mjs';
-export async function transfer(sql,user,input,read=readSource){
+export async function transfer(sql,user,input,read=null){
  if(user?.role!=='admin')fail('Somente administração.',403);
  if(input.action==='arquivo'){
   const rows=await sql('SELECT code,snapshot,paid,channel,closed FROM legacy_archive ORDER BY json_extract(snapshot,\'$.at\') DESC LIMIT 1000');
@@ -13,7 +13,7 @@ export async function transfer(sql,user,input,read=readSource){
   if(!f)fail('Comanda não disponível.',404);
   verifyComanda(f);return {png:f.png};
  }
- if(input.action!=='transferir'||input.checked!==true||!Number.isInteger(input.offset)||input.offset<0||input.offset>1000)fail('Confira o lote.');
+ if(typeof read!=='function'||input.action!=='transferir'||input.checked!==true||!Number.isInteger(input.offset)||input.offset<0||input.offset>1000)fail('Confira o lote.');
  const rows=await read(`SELECT s.id,s.snapshot,s.fingerprint,r.paid,r.channel,d.confirmed_at,
  COUNT(*) OVER(PARTITION BY json_extract(s.snapshot,'$.originalCode')) AS copies
  FROM clickup_migration_stage s LEFT JOIN clickup_payment_reviews r ON r.id=s.id AND r.fingerprint=s.fingerprint

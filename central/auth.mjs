@@ -1,5 +1,4 @@
-import {setupAdmin} from './bootstrap.mjs';
-import {live,readSource} from './store.mjs';
+import {live} from './store.mjs';
 import {digest,fail,query,LOCAL_COURIER_UID} from './store.mjs';
 import {localCourierToken,courierCurrent,courierLogin,courierLogout} from './courier.mjs';
 
@@ -94,7 +93,7 @@ export async function auth(input,sql=query,req){
   if(live()){
     const [table]=await sql("SELECT name FROM sqlite_master WHERE type='table' AND name='people'");
     const [admin]=table?await sql("SELECT uid FROM people WHERE uid=? AND email=? AND role='admin'",user.localId,email):[];
-    if(!admin)await setupAdmin(sql,readSource,user);
+    if(!admin)fail('Perfil administrativo indisponível.',403);
   }else await sql('INSERT INTO people(uid,email) VALUES(?,?) ON CONFLICT(uid) DO UPDATE SET email=excluded.email',user.localId,email);
   return {cookie:sessionCookie(idToken,Math.min(3500,Number(result.expiresIn)||3500))};
 }

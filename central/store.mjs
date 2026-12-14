@@ -14,10 +14,6 @@ export function fail(message, status=400) {
 export const digest = s => createHash('sha256').update(s).digest('hex');
 
 export const query=(sql,...params)=>database(process.env.D1_DATABASE_ID,sql,params);
-export const readSource=(sql,...params)=>{
- if(!live()||!process.env.CENTRAL_IMPORT_FROM||process.env.CENTRAL_IMPORT_FROM===process.env.D1_DATABASE_ID||!/^SELECT /i.test(sql)||sql.includes(';'))fail('Origem indisponível.',403);
- return database(process.env.CENTRAL_IMPORT_FROM,sql,params);
-};
 async function database(db,sql,params) {
   const {D1_ACCOUNT_ID:account,D1_API_TOKEN:token} = process.env;
   if (!enabled() || !account || !db || !token) fail('Banco não conectado.',503);
@@ -40,7 +36,7 @@ export async function localCourier(sql){
 }
 export async function list(sql,user) {
   if(user.role==='admin') {
-    const orders=await sql('SELECT * FROM orders ORDER BY event_at,code LIMIT 500');
+    const orders=await sql('SELECT o.*,r.backup FROM orders o LEFT JOIN site_receipts r ON o.code=r.code ORDER BY CASE WHEN o.stage IN (\'cancelado\',\'concluido\') THEN 1 ELSE 0 END,o.event_at,o.code LIMIT 500');
     const profile=await localCourier(sql);
     const drivers=(await sql("SELECT uid,email FROM people WHERE role='entregador' ORDER BY email")).filter(d=>d.uid!==LOCAL_COURIER_UID||profile).map(d=>d.uid===LOCAL_COURIER_UID?{...d,name:profile.name,phone:profile.phone}:d);
     const handoffs=await sql('SELECT * FROM handoffs ORDER BY created_at');

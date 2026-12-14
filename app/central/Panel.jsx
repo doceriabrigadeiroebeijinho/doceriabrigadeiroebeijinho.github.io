@@ -59,6 +59,8 @@ function Card({o,role,drivers,run,demo,busy}){
     <h2>{role==="cliente"?o.service:o.name||o.service}</h2>
     <small>{o.code}{o.name&&role!=='cliente'?' · '+o.service:''}</small>
     {admin&&<p><b>Origem:</b> {sourceLabel(o.source)}</p>}
+    {admin&&!demo&&<p><a href={'/api/central/comanda?code='+encodeURIComponent(o.code)} target="_blank" rel="noopener noreferrer">Abrir comanda</a></p>}
+    {admin&&o.source==='site'&&o.backup!=='salvo'&&<p className="bb-alert">Pedido salvo na Central. Confira a cópia na planilha e na agenda.</p>}
     {admin&&attachmentLabels(o.details).map((label,i)=><p key={i} className="bb-alert">{label}</p>)}
     {admin&&o.stage==='analise'&&<p className="bb-alert">{o.review}</p>}
     {o.stage==='ocorrencia'&&admin&&<p className="bb-alert">{o.note}</p>}

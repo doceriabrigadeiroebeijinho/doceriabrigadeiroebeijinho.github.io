@@ -417,6 +417,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
     "idle" | "loading" | "success" | "error"
   >("idle");
   const [quotedFee, setDeliveryFee] = useState(0);
+  const submission=useRef({key:'',code:''});
   const [orderSubmitting, setOrderSubmitting] = useState(false);
   const [orderSuccessOpen, setOrderSuccessOpen] = useState(false);
   const [lastSubmittedOrder, setLastSubmittedOrder] = useState<any>(null);
@@ -531,7 +532,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   const regularOrderTotal = discountedRegularSubtotal + deliveryFee;
   const total = regularOrderTotal;
   const deposit = regularOrderTotal * 0.6;
-  const balance = regularOrderTotal * 0.4;
+  const balance = (Math.round(total*100)-Math.round(deposit*100))/100;
 
   const addItem = (item: Omit<CartItem, "key">) => {
     const key = `${item.id}::${item.variant}`;
@@ -1338,7 +1339,12 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
     if (!paymentMethod) { setCheckoutStep(3); setToast("Escolha Pix ou cartão para continuar"); return; }
     if (!allowedOrderTime(details.eventDate,details.eventTime)) { setCheckoutStep(1); setToast(NOTICE_MESSAGE); return; }
     setOrderSubmitting(true);
-    const orderCode = `BB-${Date.now().toString().slice(-6)}`;
+    const key=JSON.stringify([customer,details,cart,delivery,paymentMethod,balancePaymentMethod,appliedCoupon,total]);
+    if(submission.current.key!==key){
+      const suffix=String(crypto.getRandomValues(new Uint32Array(1))[0]%100000).padStart(5,'0');
+      submission.current={key,code:'BB-'+Date.now().toString().slice(-8)+suffix};
+    }
+    const orderCode=submission.current.code;
     try {
       const response = await fetch("/api/customers", {
         method: "POST",
@@ -1347,7 +1353,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
           orderCode, name: customer.name.trim(), phone: customer.phone.trim(),
           eventDate: details.eventDate, eventTime: details.eventTime, service: delivery.service,
           address: delivery.service === "Entrega" ? formattedAddress : ORIGIN,
-          items: cart.map((item) => ({ name: item.name, variant: item.variant, type: item.type, quantity: item.qty, totalCents: Math.round(cartItemTotal(item) * 100) })),
+          items: cart.map((item) => ({ id:item.id, name: item.name, variant: item.variant, type: item.type, quantity: item.qty, totalCents: Math.round(cartItemTotal(item) * 100) })),
           totalCents: Math.round(total * 100),
           paymentMethod: `${paymentMethod} · restante: ${balancePaymentMethod}`,
           summary: {
@@ -1367,7 +1373,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || "Não foi possível registrar o pedido.");
       const submittedOrderCode = result.orderCode || orderCode;
-      // A solicitação foi registrada na planilha/agenda. Não é necessário copiar ou enviar mensagem manualmente pelo WhatsApp.
+      submission.current={key:'',code:''};
       setLastSubmittedOrder({
         orderCode: submittedOrderCode,
         name: customer.name.trim(),
