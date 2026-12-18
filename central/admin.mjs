@@ -2,7 +2,7 @@ import {confirmDelivery} from './delivery-review.mjs';
 import {cutoverAction} from './cutover.mjs';
 import {reviewAction} from './reconciliation.mjs';
 import {randomUUID} from 'node:crypto';
-import {fail,digest,localCourier,LOCAL_COURIER_UID} from './store.mjs';
+import {fail,digest,live,localCourier,LOCAL_COURIER_UID} from './store.mjs';
 import {configureCourier,courierDefaults} from './courier.mjs';
 import {appointment,simulateIntake} from './orders.mjs';
 import {conversationAction} from './conversation.mjs';
@@ -134,7 +134,7 @@ export async function adminAction(sql,user,b,now=Date.now(),quoteProvider=null){
     if(!['Pix','Cartão','Dinheiro','Outro','Não definido'].includes(method))fail('Forma de pagamento inválida.');
     const review=[urgent?'Menos de 72 h — autorizar exceção':'',b.service==='Entrega'?'Conferir endereço e frete':'','Conferir agenda, personalização e preço manual'].filter(Boolean).join(' • ');
     const prior=old?JSON.parse(old.details):{};
-    const details=JSON.stringify({...prior,customerId,items,paymentMethod:method,
+    const details=JSON.stringify({...prior,...(!edit&&live()?{googleManual:1}:{}),customerId,items,paymentMethod:method,
       personalization:{...prior.personalization,manual:clean(b.personalization,1000)},summary:{productsCents,deliveryCents,couponDiscountCents:discount,pixDiscountCents:0,
       totalCents:total,depositCents:deposit,balanceCents:total-deposit},manualPricing:true});
     if(details.length>45000)fail('Pedido muito longo.');

@@ -1,6 +1,7 @@
 import {enabled,fail,query,list,change} from '../../../central/store.mjs';
 import {auth,current,sameSite} from '../../../central/auth.mjs';
 import {autoCalendarAfterMutation} from '../../../central/calendar-sync.mjs';
+import {syncManualGoogle} from '../../../central/manual-google.mjs';
 
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
@@ -19,9 +20,14 @@ async function handle(req: Request){
         return Response.json({message:result.message||''},{headers:result.cookie?{...headers,'Set-Cookie':result.cookie}:headers});
       }
       const person=await current(req);
+      if(input.action==='sincronizarManual'){
+        const sync=await syncManualGoogle(query,person,input.action,input.code);
+        return Response.json({ok:true,...sync},{headers});
+      }
       await change(query,person,input);
       const calendar=await autoCalendarAfterMutation(query,person,input);
-      return Response.json({ok:true,...calendar},{headers});
+      const manual=await syncManualGoogle(query,person,input.action,input.code);
+      return Response.json({ok:true,...calendar,...manual},{headers});
     }
     const person=await current(req);
     return Response.json({person,...await list(query,person)},{headers});

@@ -50,7 +50,8 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
   if(order){try{estimate=order.items.reduce((s,i)=>s+cents(i.unit)*Number(i.quantity),0)+cents(order.delivery)-cents(order.discount);}catch{}}
   return <section className="bb-card bb-admin-tools">
     <div className="bb-head"><h2>Gestão administrativa</h2><button type="button" className="soft" onClick={()=>{void load();void onRefresh()}}>Atualizar dados</button></div>
-    <p>Pedidos do site entram em revisão. Confira o valor, a agenda e o sinal antes de produzir.</p>
+    <p>Confira o valor, a agenda e o sinal antes de produzir. Novos pedidos manuais geram um evento na agenda Família e um aviso interno por e-mail.</p>
+    {tab==='pedidos'&&<button type="button" className="soft" disabled={busy} onClick={()=>save({action:'verificarGoogle'})}>Verificar agenda e e-mail</button>}
     {error&&<p role="alert" className="bb-alert">{error}</p>}{message&&<p role="status">{message}</p>}
     <nav className="bb-actions" aria-label="Módulos administrativos">{[['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores'],['agenda','Agenda'],['arquivo','Acervo'],['producao','Produção']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} aria-pressed={tab===k} onClick={()=>{setTab(k);setSearch('');const url=new URL(window.location.href);if(k==='clientes'||k==='pedidos')url.searchParams.set('aba',k);else url.searchParams.delete('aba');window.history.replaceState(window.history.state,'',url)}}>{label}</button>)}</nav>
     {info&&tab==='arquivo'&&<Archive api={api} onRefresh={onRefresh}/>}

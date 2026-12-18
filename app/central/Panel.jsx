@@ -60,7 +60,14 @@ function Card({o,role,drivers,run,demo,busy}){
     <small>{o.code}{o.name&&role!=='cliente'?' · '+o.service:''}</small>
     {admin&&<p><b>Origem:</b> {sourceLabel(o.source)}</p>}
     {admin&&!demo&&<p><a href={'/api/central/comanda?code='+encodeURIComponent(o.code)} target="_blank" rel="noopener noreferrer">Abrir comanda</a></p>}
-    {admin&&o.source==='site'&&o.backup!=='salvo'&&<p className="bb-alert">Pedido salvo na Central. Confira a cópia na planilha e na agenda.</p>}
+    {admin&&o.source==='site'&&o.backup!=='salvo'&&<p className="bb-alert">Pedido salvo na Central. Confira a planilha, a agenda e o e-mail interno.</p>}
+    {admin&&!demo&&o.source==='manual'&&details.googleManual===1&&(
+      o.backup==='manual-ok'?<p>{o.stage==='cancelado'?'Cancelamento sincronizado.':'Agenda e aviso interno em dia.'}</p>:
+      <div className="bb-alert" role="status">
+        <p>{o.backup==='manual-falta-email'?'Agenda atualizada. E-mail interno pendente.':
+          o.backup==='manual-falta-agenda'?'Agenda pendente.':'Sincronização com o Google pendente.'}</p>
+        <button type="button" className="soft" disabled={busy} onClick={()=>send('sincronizarManual')}>Tentar sincronizar novamente</button>
+      </div>)}
     {admin&&attachmentLabels(o.details).map((label,i)=><p key={i} className="bb-alert">{label}</p>)}
     {admin&&o.stage==='analise'&&<p className="bb-alert">{o.review}</p>}
     {o.stage==='ocorrencia'&&admin&&<p className="bb-alert">{o.note}</p>}
@@ -132,7 +139,7 @@ export default function Panel(){
     try {
       const result=await api(input);
       if(result.message) setMessage(result.message);
-      else {setFilter('');setTerm('');await load();}
+      if(input.code || !result.message) {if(!result.message){setFilter('');setTerm('');}await load();}
     } catch(e) {
       if(e.status===401) setData({});
       setMessage(e.message);

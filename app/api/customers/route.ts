@@ -153,7 +153,10 @@ export async function POST(request: Request) {
       cache: "no-store",
     });
 
-    if(scriptResponse.ok&&(await scriptResponse.json()).ok===true)status='salvo';
+    if(scriptResponse.ok){
+      const copy=await scriptResponse.json();
+      if(copy.ok===true && copy.calendarCreated===true && copy.emailSent===true)status='salvo';
+    }
     }catch{status='conferir'}
     try{await backupResult(query,order,status)}catch{console.warn('Conferir cópia na planilha.')}
     return NextResponse.json({success:true,orderCode:generatedOrderCode});

@@ -115,6 +115,8 @@ event.postData && event.postData.contents
 : "{}",
 );
 validateToken_(payload.token);
+if (payload.action === "central-manual-check") return manualCheck_();
+if (payload.action === "central-manual-order") return manualOrder_(payload);
 if (payload.action !== "new-order") {
 throw new Error("Ação inválida");
 }
@@ -950,4 +952,100 @@ function validWebsiteOrderTime_(date,time,now) {
   const at=Date.parse(date+"T"+time+":00-03:00");
   if(!Number.isFinite(at)||at-now<72*3600000)return false;
   return day.getUTCDay()===0?(time>="07:00"&&time<="08:30")||(time>="12:30"&&time<="16:00"):time>="08:00"&&time<="18:00";
+}
+
+// Central da doceria. Chamado por doPost somente depois de validateToken_.
+// A agenda e o destinatário vêm das configurações do projeto, nunca do formulário.
+function manualCheck_() {
+  let calendarReady = false, mailReady = false;
+  try {
+    const cal = getSharedCalendar_();
+    calendarReady = !!cal && cal.getName() === "Família";
+  } catch (_) {}
+  try {
+    mailReady = !!manualRecipient_() && MailApp.getRemainingDailyQuota() > 0;
+  } catch (_) {}
+  return json_({service:"central-manual-v1",calendarReady:calendarReady,mailReady:mailReady});
+}
+function manualRecipient_() {
+  const address = String(PropertiesService.getScriptProperties().getProperty("ORDER_NOTIFICATION_EMAIL") || "").trim();
+  return /^[^\s,;@]+@[^\s,;@]+\.[^\s,;@]+$/.test(address) ? address : "";
+}
+function manualOrder_(p) {
+  const labels = {
+    analise:"EM ANÁLISE", entrada:"AGUARDANDO SINAL", confirmado:"PEDIDO CONFIRMADO",
+    pronto:"PEDIDO CONFIRMADO", rota:"PEDIDO CONFIRMADO", ocorrencia:"PEDIDO CONFIRMADO",
+    concluido:"PEDIDO CONFIRMADO", cancelado:"CANCELADO"
+  };
+  if (!/^M-[0-9a-f]{24}$/.test(p.code) || !Number.isSafeInteger(p.version) || p.version<0 ||
+      !Object.prototype.hasOwnProperty.call(labels,p.stage) || !["Entrega","Retirada"].includes(p.service) ||
+      !/^\d{4}-\d{2}-\d{2}T\d\d:\d\d:00-03:00$/.test(p.at) || !Number.isFinite(Date.parse(p.at)) ||
+      ![p.paid,p.deposit,p.total].every(n=>Number.isSafeInteger(n) && n>=0) ||
+      typeof p.name!=="string" || !p.name.trim() || p.name.length>120 ||
+      typeof p.items!=="string" || p.items.length>2500) throw Error("Dados da Central inválidos.");
+  const props=PropertiesService.getScriptProperties(), key="manual.v1."+p.code;
+  const lock=LockService.getScriptLock();
+  lock.waitLock(8000);
+  try {
+    const state=JSON.parse(props.getProperty(key)||'{"v":-1}');
+    if (state.v>p.version) throw Error("Versão já substituída.");
+    const name=p.name.replace(/[\r\n]+/g," ").trim(), stage=labels[p.stage];
+    const title="["+stage+"] "+name+" · "+p.service;
+    const link="https://doceriabrigadeiroebeijinho.com.br/api/central/comanda?code="+p.code;
+    const description=[p.service,p.items,"","Pedido "+p.code,"Ver comanda na Central da doceria",link].join("\n");
+    const cancel=p.stage==="cancelado";
+    if (state.v!==p.version) {
+      state.v=p.version;
+      state.calendar=false;
+      props.setProperty(key,JSON.stringify(state));
+    }
+    if (!state.calendar) {
+      try {
+        const cal=getSharedCalendar_();
+        if (!cal || cal.getName()!=="Família") throw Error("Agenda indisponível.");
+        const start=new Date(p.at), end=new Date(start.getTime()+1800000);
+        // Reencontre apenas a comanda da Central caso a gravação do ID tenha falhado.
+        let entry=state.id ? cal.getEventById(state.id) : null;
+        if (!entry) entry=cal.getEvents(start,end).find(e=>String(e.getDescription()||"").includes(link));
+        if (entry) {
+          if (!String(entry.getDescription()||"").includes(link)) throw Error("Revisar vínculo do evento.");
+          entry.setTitle(title);
+          entry.setTime(start,end);
+          entry.setDescription(description);
+        } else if (!cancel) {
+          entry=cal.createEvent(title,start,end,{description:description,sendInvites:false});
+        }
+        if (entry) state.id=entry.getId();
+        state.calendar=true;
+        props.setProperty(key,JSON.stringify(state));
+      } catch (_) {
+        state.calendar=false;
+        console.warn("Agenda da Central pendente.");
+      }
+    }
+    if (!state.mail && !cancel) {
+      try {
+        const to=manualRecipient_();
+        if (!to || MailApp.getRemainingDailyQuota()<1) throw Error("E-mail interno indisponível.");
+        const when=p.at.slice(0,10).split("-").reverse().join("/")+" às "+p.at.slice(11,16);
+        const body=[
+          "Pedido manual cadastrado na Central da doceria.","",name+" · "+p.service,
+          when+" (horário de Belo Horizonte)",stage,"",p.items,"",
+          "Total de "+formatMoneyFromCents_(p.total),
+          "Sinal previsto de "+formatMoneyFromCents_(p.deposit),
+          "Recebido até agora "+formatMoneyFromCents_(p.paid),
+          "Saldo de "+formatMoneyFromCents_(p.total-p.paid),"",
+          "Pedido "+p.code,"Consulte os dados atualizados e a comanda na Central.",link
+        ].join("\n");
+        MailApp.sendEmail(to,"[Doceria] Pedido manual · "+name+" · "+when,body);
+        state.mail=true;
+        props.setProperty(key,JSON.stringify(state));
+      } catch (_) {
+        state.mail=false;
+        console.warn("E-mail interno da Central pendente.");
+      }
+    }
+    return json_({service:"central-manual-v1",code:p.code,version:p.version,
+      calendarSaved:state.calendar===true,emailSent:state.mail===true});
+  } finally {lock.releaseLock();}
 }
