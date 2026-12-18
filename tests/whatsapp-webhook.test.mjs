@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { afterEach, beforeEach, test } from "node:test";
 import { GET, POST } from "../app/api/whatsapp/webhook/route.ts";
 
@@ -93,4 +93,66 @@ test("refuses external relays and loops, and propagates consumer failures for re
   process.env.WHATSAPP_BOT_WEBHOOK_URL = "https://shop.example/api/bot";
   assert.equal((await POST(post(batch(incoming)))).status, 503);
   assert.equal(fail.mock.callCount(), 1);
+});
+
+test("status updates share one anonymous key per outbound ID, with no bot call", async t => {
+  const info = t.mock.method(console, "info", () => {});
+  const warn = t.mock.method(console, "warn", () => {});
+  const relay = t.mock.method(globalThis, "fetch", async () => new Response(null, { status: 204 }));
+  process.env.WHATSAPP_BOT_WEBHOOK_URL = "https://shop.example/api/bot";
+  const id = "wamid.example-containing-private-recipient";
+  const status = { id, status: "sent", timestamp: "1797600000", recipient_id: "private-recipient" };
+  const statuses = [status, status, { ...status, status: "delivered" }, { ...status, status: "read" }];
+  const response = await POST(post(batch(entry("shop","shop-phone",{ statuses }))));
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), "EVENT_RECEIVED");
+  const key = createHash("sha256").update(id).digest("hex");
+  assert.deepEqual(info.mock.calls.map(call => call.arguments), ["sent","delivered","read"].map(state =>
+    ["WhatsApp delivery status", { messageSha256: key, status: state, eventUnix: 1797600000 }]));
+  assert.equal(warn.mock.callCount(), 0);
+  assert.equal(relay.mock.callCount(), 0);
+});
+
+test("130497 failures keep the same fingerprint without contact data or error text", async t => {
+  const info = t.mock.method(console, "info", () => {});
+  const warn = t.mock.method(console, "warn", () => {});
+  const id = "wamid.private-recipient-example";
+  const failed = { id, status: "failed", timestamp: "private-field", recipient_id: "private-recipient",
+    errors: [{ code: 130497, title: "private", error_data: { details: "test-text" } }, { code: "private" }, null] };
+  const statuses = [{ id, status: "sent" }, failed, failed, { ...failed, id: id + "-2" }];
+  assert.equal((await POST(post(batch(entry("shop", "shop-phone", { statuses }))))).status, 200);
+  const key = createHash("sha256").update(id).digest("hex");
+  assert.equal(info.mock.calls[0].arguments[1].messageSha256, key);
+  assert.equal(warn.mock.callCount(), 2);
+  assert.deepEqual(warn.mock.calls[0].arguments, ["WhatsApp delivery failed", {
+    messageSha256: key, status: "failed", codes: [130497]
+  }]);
+  assert.notEqual(warn.mock.calls[1].arguments[1].messageSha256, key);
+  assert.doesNotMatch(JSON.stringify(warn.mock.calls.map(c => c.arguments)), /wamid|private|test-text/);
+});
+
+test("only valid signed delivery events from the configured WABA and phone are logged", async t => {
+  const info = t.mock.method(console, "info", () => {});
+  const warn = t.mock.method(console, "warn", () => {});
+  const value = { statuses: [{ id: "wamid.x", status: "delivered" }, { id: "wamid.z", status: "failed" }] };
+  const own = entry("shop", "shop-phone", value);
+  const wrong = batch(entry("different", "shop-phone", value), entry("shop", "other-phone", value));
+  assert.equal((await POST(post(wrong))).status, 200);
+  assert.equal((await POST(post(batch(own), wrong))).status, 403);
+  assert.equal((await POST(post(batch(own, {id:"broken"})))).status, 400);
+  assert.equal((await POST(post(batch(entry("shop",null,value))))).status, 400);
+  const unknown = { statuses: [null, {}, {status:"read"}, {id:"a",status:"unrecognized"}] };
+  assert.equal((await POST(post(batch(entry("shop","shop-phone",unknown))))).status, 200);
+  delete process.env.WHATSAPP_BUSINESS_ACCOUNT_ID;
+  assert.equal((await POST(post(batch(own)))).status, 503);
+  assert.equal(info.mock.callCount(), 0);
+  assert.equal(warn.mock.callCount(), 0);
+});
+
+test("a read event alone is tracked even when an inbound message awaits its handler", async t => {
+  const info = t.mock.method(console, "info", () => {});
+  const read = entry("shop","shop-phone",{ statuses: [{ id:"wamid.read", status:"read" }] });
+  assert.equal((await POST(post(batch(incoming, read)))).status, 503);
+  assert.equal(info.mock.callCount(), 1);
+  assert.equal(info.mock.calls[0].arguments[1].status, "read");
 });
