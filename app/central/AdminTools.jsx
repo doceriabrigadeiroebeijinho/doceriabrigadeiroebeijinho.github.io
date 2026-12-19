@@ -2,6 +2,7 @@
 import {useEffect,useState} from 'react';
 import Planner from './Planner';
 import Archive from './Archive';
+import FreightCalculator from '../components/FreightCalculator';
 const money=n=>(Number(n||0)/100).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const reais=n=>Number.isSafeInteger(n)?(n/100).toFixed(2):'';
 function cents(s){if(!/^\d+(\.\d{1,2})?$/.test(String(s)))throw new Error('Informe valores em reais com até duas casas decimais.');return Math.round(Number(s)*100);}
@@ -16,7 +17,7 @@ const freshOrder=()=>({requestId:globalThis.crypto.randomUUID(),customerId:'',ev
 const editable=o=>o.source!=='clickup'&&['analise','entrada','confirmado'].includes(o.stage)&&!o.driver&&(o.stage==='confirmado'||!o.paid);
 const payable=o=>['entrada','confirmado','pronto','rota','concluido','ocorrencia'].includes(o.stage)&&o.paid<o.total;
 export default function AdminTools({orders,onRefresh,onOpenOrder}){
-  const [tab,setTab]=useState(()=>typeof window!=='undefined'&&new URLSearchParams(window.location.search).get('aba')==='clientes'?'clientes':'pedidos'),[info,setInfo]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[customer,setCustomer]=useState(blankCustomer),[order,setOrder]=useState(null),[payment,setPayment]=useState(null);
+  const [tab,setTab]=useState(()=>typeof window!=='undefined'&&['clientes','frete'].includes(new URLSearchParams(window.location.search).get('aba'))?new URLSearchParams(window.location.search).get('aba'):'pedidos'),[info,setInfo]=useState(null),[error,setError]=useState(''),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[search,setSearch]=useState(''),[customer,setCustomer]=useState(blankCustomer),[order,setOrder]=useState(null),[payment,setPayment]=useState(null);
   const [revision,setRevision]=useState(0);
   async function load(){try{setInfo(await api());setRevision(n=>n+1);setError('');}catch(e){setError(e.message);}}
   const orderVersions=orders.map(o=>o.code+':'+o.version).join('|');
@@ -53,7 +54,8 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
     <p>Confira o valor, a agenda e o sinal antes de produzir. Novos pedidos manuais geram um evento na agenda Família e um aviso interno por e-mail.</p>
     {tab==='pedidos'&&<button type="button" className="soft" disabled={busy} onClick={()=>save({action:'verificarGoogle'})}>Verificar agenda e e-mail</button>}
     {error&&<p role="alert" className="bb-alert">{error}</p>}{message&&<p role="status">{message}</p>}
-    <nav className="bb-actions" aria-label="Módulos administrativos">{[['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores'],['agenda','Agenda'],['arquivo','Acervo'],['producao','Produção']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} aria-pressed={tab===k} onClick={()=>{setTab(k);setSearch('');const url=new URL(window.location.href);if(k==='clientes'||k==='pedidos')url.searchParams.set('aba',k);else url.searchParams.delete('aba');window.history.replaceState(window.history.state,'',url)}}>{label}</button>)}</nav>
+    <nav className="bb-actions" aria-label="Módulos administrativos">{[['pedidos','Pedidos'],['clientes','Clientes'],['financeiro','Financeiro'],['entregadores','Entregadores'],['frete','Frete'],['agenda','Agenda'],['arquivo','Acervo'],['producao','Produção']].map(([k,label])=><button type="button" key={k} className={tab===k?'':'soft'} aria-pressed={tab===k} onClick={()=>{setTab(k);setSearch('');const url=new URL(window.location.href);if(['clientes','pedidos','frete'].includes(k))url.searchParams.set('aba',k);else url.searchParams.delete('aba');window.history.replaceState(window.history.state,'',url)}}>{label}</button>)}</nav>
+    {tab==='frete'&&<FreightCalculator admin/>}
     {info&&tab==='arquivo'&&<Archive api={api} onRefresh={onRefresh}/>}
     {info&&['agenda','producao'].includes(tab)&&<Planner key={tab} mode={tab==='producao'?'production':'agenda'} api={api} revision={orderVersions} onOpenOrder={onOpenOrder}/>}
     {info&&tab==='entregadores'&&<>

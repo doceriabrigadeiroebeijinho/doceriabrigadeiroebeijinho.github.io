@@ -1478,6 +1478,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
           <a href="/docinhos">Doces e Bombons</a>
           <a href="/presentes">Presentes</a>
           <a href="/decoracoes">Decorações</a>
+          <a href="/frete">Consultar entrega</a>
         </nav>
       </header>
 
@@ -2319,7 +2320,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
           </details>
           <details className="faq-item">
             <summary>Vocês entregam?</summary>
-            <p>Sim. Informe o CEP e o número do endereço no pedido. O endereço é localizado e a taxa de entrega é calculada pela rota.</p>
+            <p>Sim. <a href="/frete">Consulte a taxa de entrega</a> pelo CEP e número do imóvel, sem precisar montar um pedido.</p>
           </details>
           <details className="faq-item">
             <summary>Como funciona o pagamento e a confirmação?</summary>
@@ -2497,7 +2498,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
               type="button"
               onClick={() =>
                 setAssistantAnswer(
-                  "Na finalização, escolha entrega, informe o endereço completo e calcule a taxa. Atendemos em um raio de até 50 km e a taxa é arredondada para cima até o próximo valor par.",
+                  "Você pode consultar a taxa de entrega pelo CEP e número do imóvel em doceriabrigadeiroebeijinho.com.br/frete, mesmo antes de montar o pedido.",
                 )
               }
             >

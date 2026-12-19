@@ -23,6 +23,7 @@ export default function BoutiquePageHeader() {
       <a href="/docinhos">Doces e Bombons</a>
       <a href="/presentes">Presentes</a>
       <a href="/decoracoes">Decorações</a>
+      <a href="/frete">Consultar entrega</a>
     </nav>
   </header>;
 }
