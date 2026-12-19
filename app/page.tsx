@@ -3,7 +3,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Collection } from "./natal/Collection";
 import { ordersClosed, ORDERS_CLOSED_MESSAGE } from "./natal/deadline";
 import { allowedOrderTime, localDateBH, NOTICE_MESSAGE } from "./catalogo/prazo";
 import StorefrontIcon from "./components/StorefrontIcon";
@@ -307,7 +306,7 @@ const homeCategories = [
 ];
 
 
-export default function Home({ category, selectedProduct }: { category?: "bolos" | "docinhos" | "presentes" | "combos" | "natal"; selectedProduct?:string } = {}) {
+export default function Home({ category, selectedProduct }: { category?: "bolos" | "docinhos" | "presentes" | "combos"; selectedProduct?:string } = {}) {
   const focusedCake = category === "bolos" && selectedProduct ? cakeSizeCatalog.find(b=>b.id===selectedProduct) : undefined;
   const showroom = Boolean(category);
   const starterTab = category === "bolos" ? "cakes" : category === "docinhos" ? "sweets" : category ? "gifts" : "choose";
@@ -378,7 +377,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       const saved = window.localStorage.getItem("doceria-carrinho-v1");
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) setCart(parsed.filter((v) => v && typeof v.key === "string" && typeof v.unitPrice === "number" && typeof v.qty === "number").map((v: CartItem) => { if (v.id !== "bem-casado") return v; const tagged = v.variant.includes("tag personalizada"); const variant = v.variant.replace("tag personalizada (+ R$ 12,00)", "tag personalizada (+ R$ 1,00/un.)"); return {...v, variant, key: `${v.id}::${variant}`, qty: Math.max(12, Math.ceil(v.qty / 12) * 12), step: 12, minQty: 12, unitPrice: tagged ? 7.90 : 6.90, fixedFee: 0}; }));
+        if (Array.isArray(parsed)) setCart(parsed.filter((v) => v && !String(v.id).startsWith("natal-") && typeof v.key === "string" && typeof v.unitPrice === "number" && typeof v.qty === "number").map((v: CartItem) => { if (v.id !== "bem-casado") return v; const tagged = v.variant.includes("tag personalizada"); const variant = v.variant.replace("tag personalizada (+ R$ 12,00)", "tag personalizada (+ R$ 1,00/un.)"); return {...v, variant, key: `${v.id}::${variant}`, qty: Math.max(12, Math.ceil(v.qty / 12) * 12), step: 12, minQty: 12, unitPrice: tagged ? 7.90 : 6.90, fixedFee: 0}; }));
       }
     } catch { /* Navegação continua mesmo sem armazenamento local. */ }
     setCartReady(true);
@@ -1471,7 +1470,6 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
           </div>
         </div>
         <nav className="boutique-nav" aria-label="Navegação principal">
-          <a href="/natal" className="natal-link">Coleção de Natal</a>
           <a href="/#como-pedir">Como pedir</a>
           <a href="/#cardapio">Cardápio</a>
           <a href="/bolos">Bolos</a>
@@ -1484,34 +1482,25 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
 
 
       {!showroom && <div className="doceria-menu">
-        <section className="category-intro" id="colecao-natal">
-          <img src="/assets/natal/colecao-de-chocotones-candy-colors.webp" alt="Chocotones da coleção Candy Colors" />
-          <div><p>Coleção de Natal 2026</p><h1>Um Natal mais doce.</h1>
-            <a className="home-category-cta" href="/natal">Conheça a coleção →</a>
-          </div>
-        </section>
         {homeCategories.map(({ id, title, headline, photo, alt, href, action }) => (
           <section key={id} id={id} className="category-intro">
             <img src={`/assets/${photo}`} alt={alt} loading="lazy" />
             <div>
               <p>{title}</p>
-              <h2>{headline}</h2>
+              {id === "cardapio" ? <h1>{headline}</h1> : <h2>{headline}</h2>}
               <a className="home-category-cta" href={href}>{action} →</a>
             </div>
           </section>
         ))}
       </div>}
-      {category === "natal" && <Collection
-        add={item => addItem({...item, id: "natal-" + item.name, name: "Natal · " + item.name, type: "gift", step: 1})}
-      />}
       {!showroom && <section className="boutique-how" id="como-pedir">
         <h2>Como pedir</h2>
         <p>Escolha seu produto, personalize e envie sua solicitação. Confirmamos a disponibilidade pelo WhatsApp.</p>
       </section>}
-      {showroom && category !== "natal" && <section className="storefront-heading boutique-category-heading">
+      {showroom && <section className="storefront-heading boutique-category-heading">
         <h1>{category === "bolos" ? (focusedCake ? focusedCake.name : "Bolos") : category === "docinhos" ? "Doces e bombons" : category === "combos" ? "Combos e kits" : "Presentes"}</h1>
       </section>}
-      {showroom && category !== "natal" && <section className="catalog-section" id="catalogo-produtos">
+      {showroom && <section className="catalog-section" id="catalogo-produtos">
         <div className="section-heading">
           <span className="section-kicker">Feito com carinho para suas comemorações</span>
           <h2>{focusedCake ? "Escolha massa, recheio e decoração" : showroom ? (category === "bolos" ? "Escolha seu bolo" : category === "docinhos" ? "Escolha seus docinhos" : category === "combos" ? "Monte seu kit" : "Escolha um presente") : "Outros produtos"}</h2>
