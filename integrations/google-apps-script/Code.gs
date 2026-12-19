@@ -117,6 +117,7 @@ event.postData && event.postData.contents
 validateToken_(payload.token);
 if (payload.action === "central-manual-check") return manualCheck_();
 if (payload.action === "central-manual-order") return manualOrder_(payload);
+if (payload.action === "central-site-calendar") return json_(saveSiteCalendar_(payload,false));
 if (payload.action !== "new-order") {
 throw new Error("Ação inválida");
 }
@@ -667,33 +668,77 @@ return text;
 }
 return `${text.slice(0, Math.max(1, maxChars - 1)).trim()}…`;
 }
-function createCalendarEvent_(payload, itemsText) {
-if (!payload.eventDate || !payload.eventTime) {
-throw new Error(
-"Data e horário da encomenda não foram informados",
-);
+function agendaText_(p,link) {
+  const money=formatMoneyFromCents_;
+  const clean=v=>String(v||"").replace(/[\r\n]+/g," ").trim().slice(0,500);
+  const s=p.summary||{}, a=p.personalization||{}, pending=Math.max(0,p.total-p.paid);
+  const labels={phrase:"Frase",age:"Idade",decoration:"Decoração",colors:"Cores",wrappers:"Forminhas",manual:"Observações"};
+  const lines=[
+    p.stage==="cancelado"?"CANCELADO · não cobrar":pending?"Falta receber: "+money(pending):"QUITADO · saldo "+money(0),
+    "Total: "+money(p.total)+" | Recebido: "+money(p.paid),
+    p.stage!=="cancelado" && p.paid<p.deposit?"Falta para completar a entrada: "+money(p.deposit-p.paid)+" (incluído no saldo)":"",
+    p.paymentMethod?"Pagamento: "+clean(p.paymentMethod):"",
+    Number.isSafeInteger(s.productsCents)?"Produtos: "+money(s.productsCents):"",
+    s.couponDiscountCents?"Desconto: "+money(s.couponDiscountCents):"",
+    s.pixDiscountCents?"Desconto Pix: "+money(s.pixDiscountCents):"",
+    p.service==="Entrega"?"Frete: "+(Number.isSafeInteger(s.deliveryCents)?money(s.deliveryCents):"conferir"):"",
+    p.service==="Entrega"?"Entrega: "+(clean(p.address)||"conferir endereço na Central"):"Retirada na doceria",
+    p.phone?"WhatsApp: "+clean(p.phone):"",
+    p.stage==="analise"?"Aguardando conferência da equipe. Sem reserva confirmada.":"",
+    p.stage==="entrada"?"Aguardando entrada. Sem reserva confirmada.":"",
+    ...Object.keys(labels).filter(k=>a[k]).map(k=>labels[k]+": "+String(a[k]).slice(0,1200))
+  ].filter(Boolean);
+  return lines.join("\n")+"\n\n"+p.items+"\n\nPedido "+p.code+"\nVer comanda na Central da doceria\n"+link;
 }
-const start = new Date(
-`${payload.eventDate}T${payload.eventTime}:00-03:00`,
-);
-const end = new Date(start.getTime() + 30 * 60 * 1000);
-const calendar = getOrderCalendar_();
-calendar.createEvent(
-`[ORÇAMENTO - AGUARDANDO SINAL] ${payload.orderCode || ""} · ${payload.name || ""}`,
-start,
-end,
-{
-location: payload.address || "",
-description: [
-`WhatsApp: ${payload.phone || ""}`,
-`Serviço: ${payload.service || ""}`,
-"",
-itemsText,
-"",
-"Solicitação recebida pelo site. A data ainda não está confirmada e a entrada de 60% ainda não foi marcada como paga. Atualize o Status do pedido e o Status do pagamento na planilha após a conferência.",
-].join("\n"),
-},
-);
+function createCalendarEvent_(payload, itemsText) {
+  const s=payload.summary||{};
+  const total=Number(s.totalCents||payload.totalCents);
+  const result=saveSiteCalendar_({code:payload.orderCode,version:0,stage:"analise",
+    at:payload.eventDate+"T"+payload.eventTime+":00-03:00",service:payload.service,
+    name:payload.name,phone:payload.phone,address:payload.address,items:itemsText,
+    paymentMethod:payload.paymentMethod,summary:s,personalization:payload.personalization,
+    total:total,deposit:Number(s.depositCents||Math.round(total*.6)),paid:0},true);
+  if(!result.calendarSaved)throw Error("Agenda pendente.");
+}
+function saveSiteCalendar_(p,initial) {
+  const labels={analise:"ORÇAMENTO - AGUARDANDO SINAL",entrada:"AGUARDANDO SINAL",confirmado:"PEDIDO CONFIRMADO",pronto:"PRONTO",rota:"EM ROTA",concluido:"CONCLUÍDO",ocorrencia:"OCORRÊNCIA",cancelado:"CANCELADO"};
+  if(!/^BB-\d{6,24}$/.test(p.code)||!Number.isSafeInteger(p.version)||p.version<0||
+    !Object.prototype.hasOwnProperty.call(labels,p.stage)||!["Entrega","Retirada"].includes(p.service)||
+    ![p.paid,p.total,p.deposit].every(v=>Number.isSafeInteger(v)&&v>=0)||!Number.isFinite(Date.parse(p.at)))throw Error("Pedido inválido.");
+  const props=PropertiesService.getScriptProperties(),key="site.agenda."+p.code;
+  const lock=LockService.getScriptLock();
+  lock.waitLock(8000);
+  try {
+    const old=JSON.parse(props.getProperty(key)||'{"v":-1}');
+    if(old.v>p.version)throw Error("Versão antiga.");
+    const cal=getSharedCalendar_();
+    if(!cal||cal.getName()!=="Família")throw Error("Agenda indisponível.");
+    const start=new Date(p.at),end=new Date(+start+1800000);
+    const link="https://doceriabrigadeiroebeijinho.com.br/api/central/comanda?code="+p.code;
+    const match=e=>String(e.getDescription()||"").includes(link)||new RegExp("^\\[[^\\]]+\\] "+p.code+" · ").test(e.getTitle());
+    let entry=old.id?cal.getEventById(old.id):null;
+    if(!entry){
+      const when=new Date(p.previousAt||p.at);
+      const hits=cal.getEvents(new Date(+when-86400000),new Date(+when+86400000)).filter(match);
+      if(hits.length>1)throw Error("Mais de um evento.");
+      entry=hits[0];
+    }
+    const title="["+labels[p.stage]+"] "+p.code+" · "+String(p.name).replace(/[\r\n]/g," ")+" · "+p.service;
+    const description=agendaText_(p,link),location=p.service==="Entrega"?p.address||"":"";
+    if(entry){
+      if(!match(entry)||entry.getGuestList().length)throw Error("Conferir vínculo ou convidados.");
+      if(old.v!==p.version){
+        entry.setTitle(title);
+        entry.setTime(start,end);
+        entry.setLocation(location);
+        entry.setDescription(description);
+      }
+    }else if(initial&&!old.id){
+      entry=cal.createEvent(title,start,end,{description:description,location:location,sendInvites:false});
+    }else throw Error("Confira o evento do site.");
+    props.setProperty(key,JSON.stringify({id:entry.getId(),v:p.version}));
+    return {service:"central-manual-v1",code:p.code,version:p.version,calendarSaved:true};
+  }finally{lock.releaseLock();}
 }
 function getSharedCalendar_() {
 const name = String(SETTINGS.sharedCalendarName || "").trim();
@@ -992,7 +1037,8 @@ function manualOrder_(p) {
     const name=p.name.replace(/[\r\n]+/g," ").trim(), stage=labels[p.stage];
     const title="["+stage+"] "+name+" · "+p.service;
     const link="https://doceriabrigadeiroebeijinho.com.br/api/central/comanda?code="+p.code;
-    const description=[p.service,p.items,"","Pedido "+p.code,"Ver comanda na Central da doceria",link].join("\n");
+    const description=agendaText_(p,link);
+    const location=p.service==="Entrega"?p.address||"":"";
     const cancel=p.stage==="cancelado";
     if (state.v!==p.version) {
       state.v=p.version;
@@ -1011,9 +1057,10 @@ function manualOrder_(p) {
           if (!String(entry.getDescription()||"").includes(link)) throw Error("Revisar vínculo do evento.");
           entry.setTitle(title);
           entry.setTime(start,end);
+          if (p.address!==undefined) entry.setLocation(location);
           entry.setDescription(description);
         } else if (!cancel) {
-          entry=cal.createEvent(title,start,end,{description:description,sendInvites:false});
+          entry=cal.createEvent(title,start,end,{description:description,location:location,sendInvites:false});
         }
         if (entry) state.id=entry.getId();
         state.calendar=true;

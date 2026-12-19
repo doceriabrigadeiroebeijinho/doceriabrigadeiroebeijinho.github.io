@@ -42,11 +42,15 @@ export async function checkManualGoogle(user,post=googlePost) {
 // Only data read back from the saved order is sent. A browser cannot set the
 // recipient, choose another calendar or supply an event ID.
 function envelope(row,details) {
-  const items=details.items.map(i=>i.quantity+' × '+i.name).join('\n').slice(0,2500);
+  const list=details.items.map(i=>i.quantity+' × '+i.name+(i.variant?' — '+i.variant:'')+
+    (Number.isSafeInteger(i.totalCents)?' · R$ '+(i.totalCents/100).toFixed(2).replace('.',','):'')).join('\n');
+  const items=list.length<=2500?list:list.slice(0,2440)+'…\nConfira a lista completa na comanda.';
   return {
     action:'central-manual-order', code:row.code, version:row.version, at:row.event_at,
     service:row.service, name:row.name, stage:row.stage, items,
     total:row.total, deposit:row.deposit, paid:row.paid,
+    phone:row.phone, address:row.service==='Entrega'?row.address:'',
+    paymentMethod:details.paymentMethod,personalization:details.personalization,summary:details.summary,
   };
 }
 
@@ -62,6 +66,22 @@ async function receipt(sql,row,state) {
 }
 
 export async function syncManualGoogle(sql,user,action,code,post=googlePost) {
+  if(live() && user?.role==='admin' && typeof code==='string' && /^BB-\d{6,24}$/.test(code)
+     && ['aprovar','pedidoEditar','entrada','registrarPagamento','cancelar','sincronizarManual'].includes(action)){
+    try {
+      const [row]=await sql("SELECT * FROM orders WHERE code=? AND source='site'",code);
+      if(!row)return {};
+      const data=envelope(row,JSON.parse(row.details));
+      let previousAt=row.event_at;
+      if(action==='pedidoEditar'){
+        const [last]=await sql("SELECT json_extract(snapshot,'$.event_at') AS at FROM order_revisions WHERE code=? AND version=?",code,row.version-1);
+        previousAt=last?.at||previousAt;
+      }
+      const result=await post({...data,action:'central-site-calendar',previousAt});
+      if(result.calendarSaved!==true||result.version!==row.version||result.code!==code)throw Error('Agenda pendente.');
+      return {message:'Agenda Família atualizada.'};
+    } catch {return {message:'Pedido salvo. Confira a atualização na agenda Família antes de cobrar.'};}
+  }
   const retry=action==='sincronizarManual';
   if (!live() || user?.role!=='admin' || !mutations.has(action) || typeof code!=='string' || !manualCode.test(code)) {
     if(retry) fail('Sincronização indisponível.',403);

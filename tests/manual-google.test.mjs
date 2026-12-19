@@ -31,7 +31,7 @@ function fixture(t) {
     getEvents:(a,b)=>events.filter(e=>+e.start<+b && +e.end>+a),
     createEvent(title,start,end,opts){
       assert.equal(opts.sendInvites,false);assert.equal(opts.guests,undefined);
-      const e={id:'evt'+events.length,title,start,end,description:opts.description,
+      const e={id:'evt'+events.length,title,start,end,description:opts.description,location:opts.location,getTitle(){return this.title;},getGuestList(){return [];},setLocation(v){this.location=v;},
         getId(){return this.id;}, getDescription(){return this.description;},
         setTime(a,b){this.start=a;this.end=b;},setTitle(s){this.title=s;},setDescription(s){this.description=s;}};
       events.push(e);return e;
@@ -58,7 +58,7 @@ function fixture(t) {
     return {input,...await adminAction(sql,admin,input,now)};
   }
   const sync=(action,id)=>syncManualGoogle(sql,admin,action,id,post);
-  return {post,events,emails,flags,sql,create,handle,props,sync};
+  return {post,events,emails,flags,sql,create,handle,props,sync,initial:runInNewContext('createCalendarEvent_',context)};
 }
 test('verificação de produção sem e-mail ou evento, validação de segredo e acesso',async t=>{
   const {post,handle,emails,events}=fixture(t);
@@ -108,7 +108,7 @@ for(const failing of ['noAgenda','noMail'])test('falha isolada, nova tentativa e
   assert.equal((await list(sql,admin)).orders[0].backup,'manual-ok');
   assert.equal((await sql('SELECT * FROM history')).length,1);
 });
-test('ignora acervo, site, pedidos anteriores e simulações',async t=>{
+test('ignora acervo, código de site inexistente, pedidos anteriores e simulações',async t=>{
   const {sql,create,sync,events,emails}=fixture(t);
   const {code}=await create();
   await sql("UPDATE orders SET details=json_remove(details,'$.googleManual'), version=version+1");
@@ -137,4 +137,39 @@ test('o redirecionamento do Google recebe só GET, sem token, e só no domínio 
   });
   assert.equal(count,2);
   await assert.rejects(googlePost({},async()=>Response.redirect('https://example.test/',302)));
+});
+
+test('pedido da loja atualiza endereço, sinal e quitação no mesmo evento sem enviar e-mail',async t=>{
+ const {sql,events,emails,create,sync}=fixture(t);
+ const {code}=await create();
+ await sql("INSERT INTO orders(code,name,phone,source,details,total,deposit,event_at,service,address,review,actor) SELECT 'BB-123456',name,phone,'site',details,total,deposit,event_at,'Entrega','Rua Exemplo 10',review,actor FROM orders WHERE code=?",code);
+ assert.match((await sync('aprovar','BB-123456')).message,/Confira/);
+ assert.equal(events.length,0);
+ await sync('pedidoCriar',code);
+ const e=events[0];
+ assert.match(e.description,/Falta receber/);
+ assert.match(e.description,/Retirada na doceria/);
+ e.title='[ORÇAMENTO - AGUARDANDO SINAL] BB-123456 · Cliente';
+ e.description='WhatsApp fictício';
+ await sql("UPDATE orders SET stage='confirmado',paid=6000,version=version+1 WHERE code='BB-123456'");
+ assert.match((await sync('entrada','BB-123456')).message,/atualizada/);
+ assert.equal(e.location,'Rua Exemplo 10');
+ assert.match(e.description,/Falta receber: R\$\s40,00/);
+ assert.doesNotMatch(e.description,/Aguardando entrada/);
+ await sql("UPDATE orders SET paid=total,version=version+1 WHERE code='BB-123456'");
+ await sync('registrarPagamento','BB-123456');
+ assert.match(e.description,/QUITADO/);
+ assert.equal(events.length,1);assert.equal(emails.length,1);
+});
+
+test('site cria apenas um orçamento, sem considerar o sinal pago',t=>{
+ const {initial,events,emails}=fixture(t);
+ const payload={eventDate:'2035-02-12',eventTime:'12:00',orderCode:'BB-123456',service:'Entrega',name:'Teste',
+   address:'Rua A, 10',phone:'31900000000',paymentMethod:'Pix',summary:{totalCents:10000,depositCents:6000,deliveryCents:1200},personalization:{phrase:'Parabéns'}};
+ initial(payload,'Bolo');initial(payload,'Bolo');
+ assert.equal(events.length,1);assert.equal(emails.length,0);
+ assert.match(events[0].description,/Falta receber: R\$\s100,00/);
+ assert.match(events[0].description,/completar a entrada: R\$\s60,00/);
+ assert.match(events[0].description,/Frase: Parabéns/);
+ assert.equal(events[0].location,payload.address);
 });
