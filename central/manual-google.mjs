@@ -44,7 +44,9 @@ export async function checkManualGoogle(user,post=googlePost) {
 function envelope(row,details) {
   const list=details.items.map(i=>i.quantity+' × '+i.name+(i.variant?' — '+i.variant:'')+
     (Number.isSafeInteger(i.totalCents)?' · R$ '+(i.totalCents/100).toFixed(2).replace('.',','):'')).join('\n');
-  const items=list.length<=2500?list:list.slice(0,2440)+'…\nConfira a lista completa na comanda.';
+  const pickup = row.service==='Retirada'?'Endereço da retirada: Rua Antônio Eustáquio Pinheiro, 50, Solar do Barreiro, Belo Horizonte - MG\n\n':'';
+  const cap=2500-pickup.length;
+  const items=pickup+(list.length<=cap?list:list.slice(0,cap-60)+'…\nConfira a lista completa na comanda.');
   return {
     action:'central-manual-order', code:row.code, version:row.version, at:row.event_at,
     service:row.service, name:row.name, stage:row.stage, items,
