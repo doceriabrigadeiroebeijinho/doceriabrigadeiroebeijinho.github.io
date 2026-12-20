@@ -1,3 +1,4 @@
+import {outlineComanda} from "../../../../central/comanda-glyphs.mjs";
 import {current} from '../../../../central/auth.mjs';
 import {query,live} from '../../../../central/store.mjs';
 import {NextResponse} from 'next/server';
@@ -27,6 +28,7 @@ type OrderRequestBody = {
     decoration?: string;
     colors?: string;
     wrappers?: string;
+    manual?: string;
   };
   summary?: {
     productsCents?: number;
@@ -37,6 +39,7 @@ type OrderRequestBody = {
     totalCents?: number;
     depositCents?: number;
     balanceCents?: number;
+    paidCents?: number;
     planCents?: number;
     balancePaymentMethod?: string;
   };
@@ -99,11 +102,12 @@ function buildComandaSvg(body: OrderRequestBody, orderCode: string, logoDataUri 
   const timeLabel = body.eventTime || "A combinar";
   const service = body.service || "A combinar";
   const isPickup = service.toLowerCase().includes("retirada");
-  const address = body.address || (isPickup ? "Retirada na doceria" : "Não informado");
+  const address = body.address || (isPickup ? "Rua Antônio Eustáquio Pinheiro, 50, Solar do Barreiro, Belo Horizonte - MG" : "Não informado");
   const summary = body.summary || {};
   const totalCents = Number(summary.totalCents ?? body.totalCents ?? 0);
   const depositCents = Number(summary.depositCents ?? Math.round(totalCents * 0.6));
   const balanceCents = Number(summary.balanceCents ?? Math.max(0, totalCents - depositCents));
+  const paidCents = typeof summary.paidCents === "number" ? summary.paidCents : undefined;
   const items = body.items || [];
   const productsCents = Number(summary.productsCents ?? items.reduce((sum, item) => sum + Number(item.totalCents || 0), 0));
   const couponDiscountCents = Number(summary.couponDiscountCents || 0);
@@ -175,6 +179,7 @@ function buildComandaSvg(body: OrderRequestBody, orderCode: string, logoDataUri 
     personalization.decoration ? "Decoração: " + personalization.decoration : "",
     personalization.colors ? "Cores: " + personalization.colors : "",
     personalization.wrappers ? "Embalagens: " + personalization.wrappers : "",
+    personalization.manual ? "Observações: " + personalization.manual : "",
   ].filter(Boolean);
   if (personalLines.length) {
     addSection("Personalização");
@@ -185,7 +190,7 @@ function buildComandaSvg(body: OrderRequestBody, orderCode: string, logoDataUri 
   addSection("Resumo financeiro");
   addText("Produtos: " + formatMoneyFromCents(productsCents), { size: 18, weight: 600, maxChars: 48, lineHeight: 29 });
   if (couponDiscountCents > 0) {
-    addText("Desconto do cupom: -" + formatMoneyFromCents(couponDiscountCents), { size: 17, color: "#6f493d", maxChars: 50, lineHeight: 27 });
+    addText((summary.couponCode ? "Desconto do cupom: -" : "Desconto: -") + formatMoneyFromCents(couponDiscountCents), { size: 17, color: "#6f493d", maxChars: 50, lineHeight: 27 });
   }
   if (pixDiscountCents > 0) {
     addText("Desconto no Pix: -" + formatMoneyFromCents(pixDiscountCents), { size: 17, color: "#6f493d", maxChars: 50, lineHeight: 27 });
@@ -196,8 +201,14 @@ function buildComandaSvg(body: OrderRequestBody, orderCode: string, logoDataUri 
   y += 18;
   addText(formatMoneyFromCents(totalCents), { size: 34, color: "#9c4f59", weight: 700, maxChars: 30, lineHeight: 48 });
   y += 3;
-  addText("Entrada prevista (60%): " + formatMoneyFromCents(depositCents), { size: 18, weight: 600, maxChars: 48, lineHeight: 29 });
-  addText("Saldo previsto (40%): " + formatMoneyFromCents(balanceCents), { size: 18, maxChars: 48, lineHeight: 29 });
+  if (paidCents !== undefined) {
+    addText("Recebido: " + formatMoneyFromCents(paidCents), { size: 18, weight: 600, maxChars: 48, lineHeight: 29 });
+    addText((paidCents >= totalCents ? "QUITADO — saldo: " : "Falta receber: ") + formatMoneyFromCents(Math.max(0,totalCents-paidCents)), { size: 20, color: "#9c4f59", weight: 700, maxChars: 48, lineHeight: 31 });
+    if (paidCents < depositCents) addText("Falta para a entrada: " + formatMoneyFromCents(depositCents-paidCents), { size: 17, maxChars: 52, lineHeight: 27 });
+  } else {
+    addText("Entrada prevista (60%): " + formatMoneyFromCents(depositCents), { size: 18, weight: 600, maxChars: 48, lineHeight: 29 });
+    addText("Saldo previsto (40%): " + formatMoneyFromCents(balanceCents), { size: 18, maxChars: 48, lineHeight: 29 });
+  }
   addText("Pagamento informado: " + (body.paymentMethod || "Não informado"), { size: 17, color: "#6f493d", maxChars: 52, lineHeight: 27 });
   y += 22;
 
@@ -206,7 +217,7 @@ function buildComandaSvg(body: OrderRequestBody, orderCode: string, logoDataUri 
     ? '<image x="39" y="27" width="123" height="126" preserveAspectRatio="xMidYMid meet" href="' + logoDataUri + '"/>'
     : '<text x="100" y="96" text-anchor="middle" font-family="Georgia, serif" font-size="28" font-weight="700" fill="#9c4f59">B&amp;B</text>';
 
-  return [
+  return outlineComanda([
     '<svg xmlns="http://www.w3.org/2000/svg" width="720" height="' + height + '" viewBox="0 0 720 ' + height + '">',
     '<rect width="720" height="' + height + '" fill="#fff8ee"/>',
     '<rect x="0" y="0" width="720" height="190" fill="#9c4f59"/>',
@@ -217,20 +228,20 @@ function buildComandaSvg(body: OrderRequestBody, orderCode: string, logoDataUri 
     '<text x="194" y="52" font-family="Arial, Helvetica, sans-serif" font-size="14" font-weight="700" letter-spacing="1.8" fill="#f5dcda">DOCERIA ARTESANAL</text>',
     '<text x="194" y="86" font-family="Georgia, serif" font-size="26" font-weight="700" fill="#fffdf8">Brigadeiro &amp; Beijinho</text>',
     '<text x="194" y="116" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="600" letter-spacing="1.1" fill="#fffdf8">COMANDA DE ENCOMENDA</text>',
-    '<rect x="194" y="135" width="258" height="31" rx="15" fill="#fffdf8"/>',
-    '<text x="323" y="156" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="#9c4f59">' + escapeXml(orderCode) + '</text>',
+    '<rect x="194" y="135" width="452" height="31" rx="15" fill="#fffdf8"/>',
+    '<text x="420" y="156" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="16" font-weight="700" fill="#9c4f59">' + escapeXml(orderCode) + '</text>',
     ...parts,
     '<line x1="48" y1="' + (height - 63) + '" x2="672" y2="' + (height - 63) + '" stroke="#ead7c9" stroke-width="1.5"/>',
     '<text x="360" y="' + (height - 34) + '" text-anchor="middle" font-family="Arial, Helvetica, sans-serif" font-size="14" fill="#806b63">Comanda gerada automaticamente • Confira os detalhes antes de produzir</text>',
     '</svg>',
-  ].join("");
+  ].join(""));
 }
 
 
 export const dynamic='force-dynamic';
 export async function GET(req:Request){
  try{
-  if(!live()||(await current(req)).role!=='admin')return new Response(null,{status:403});
+  if(!live()||(await current(req)).role!=='admin')return NextResponse.json({error:'Entre na Central da doceria para abrir a comanda.'},{status:403});
   const code=new URL(req.url).searchParams.get('code');
   if(!code||!/^[A-Za-z0-9-]{3,80}$/.test(code))return new Response(null,{status:400});
   const [o]=await query('SELECT * FROM orders WHERE code=?',code);
@@ -242,10 +253,10 @@ export async function GET(req:Request){
    png=Buffer.from(file.png,'base64');
   }else{
    const d=JSON.parse(o.details);
-   const body:OrderRequestBody={name:o.name,phone:o.phone,service:o.service,address:o.address,eventDate:o.event_at.slice(0,10),eventTime:o.event_at.slice(11,16),items:d.items,paymentMethod:d.paymentMethod,personalization:d.personalization,summary:{...d.summary,totalCents:o.total,depositCents:o.deposit,balanceCents:o.total-o.deposit}};
+   const body:OrderRequestBody={name:o.name,phone:o.phone,service:o.service,address:o.address,eventDate:o.event_at.slice(0,10),eventTime:o.event_at.slice(11,16),items:d.items,paymentMethod:d.paymentMethod,personalization:d.personalization,summary:{...d.summary,totalCents:o.total,depositCents:o.deposit,balanceCents:Math.max(0,o.total-o.paid),paidCents:o.paid}};
    const sharp=(await import('sharp')).default;
    png=await sharp(Buffer.from(buildComandaSvg(body,code))).png().toBuffer();
   }
   return new Response(new Uint8Array(png),{headers:{'Content-Type':'image/png','Cache-Control':'private, no-store','Content-Disposition':'inline; filename="'+code+'-comanda.png"'}});
- }catch{return NextResponse.json({error:'Não foi possível abrir a comanda.'},{status:403})}
+ }catch{return NextResponse.json({error:'Não foi possível abrir a comanda. Entre novamente na Central ou tente mais tarde.'},{status:403})}
 }
