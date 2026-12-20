@@ -240,10 +240,20 @@ function buildComandaSvg(body: OrderRequestBody, orderCode: string, logoDataUri 
 
 export const dynamic='force-dynamic';
 export async function GET(req:Request){
+ const code=new URL(req.url).searchParams.get('code');
+ const noStore={'Cache-Control':'private, no-store'};
+ if(!code||!/^[A-Za-z0-9-]{3,80}$/.test(code))return NextResponse.json({error:'Código da comanda inválido.'},{status:400,headers:noStore});
+ if(!live())return NextResponse.json({error:'Central indisponível.'},{status:503,headers:noStore});
  try{
-  if(!live()||(await current(req)).role!=='admin')return NextResponse.json({error:'Entre na Central da doceria para abrir a comanda.'},{status:403});
-  const code=new URL(req.url).searchParams.get('code');
-  if(!code||!/^[A-Za-z0-9-]{3,80}$/.test(code))return new Response(null,{status:400});
+  if((await current(req)).role!=='admin')return NextResponse.json({error:'A abertura de comandas é restrita à administração.'},{status:403,headers:noStore});
+ }catch(error){
+  const err=error as Error & {status?:number};
+  if(err.status===401){
+   return new Response(null,{status:303,headers:{...noStore,Location:'/central?comanda='+encodeURIComponent(code)}});
+  }
+  return NextResponse.json({error:err.status===403?'A abertura de comandas é restrita à administração.':'Não foi possível verificar seu acesso. Tente novamente.'},{status:err.status===403?403:503,headers:noStore});
+ }
+ try{
   const [o]=await query('SELECT * FROM orders WHERE code=?',code);
   if(!o)return new Response(null,{status:404});
   let png:Uint8Array;
@@ -258,5 +268,5 @@ export async function GET(req:Request){
    png=await sharp(Buffer.from(buildComandaSvg(body,code))).png().toBuffer();
   }
   return new Response(new Uint8Array(png),{headers:{'Content-Type':'image/png','Cache-Control':'private, no-store','Content-Disposition':'inline; filename="'+code+'-comanda.png"'}});
- }catch{return NextResponse.json({error:'Não foi possível abrir a comanda. Entre novamente na Central ou tente mais tarde.'},{status:403})}
+ }catch{return NextResponse.json({error:'Não foi possível gerar a comanda. Tente novamente mais tarde.'},{status:500,headers:noStore})}
 }
