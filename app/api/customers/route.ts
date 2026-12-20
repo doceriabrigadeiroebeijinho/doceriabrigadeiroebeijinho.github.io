@@ -135,6 +135,7 @@ export async function POST(request: Request) {
           decoration: personalization?.decoration || "",
           colors: personalization?.colors || "",
           wrappers: personalization?.wrappers || "",
+          ...(service === "Retirada" ? { manual: "Endereço da retirada: Rua Antônio Eustáquio Pinheiro, 50, Solar do Barreiro, Belo Horizonte - MG" } : {}),
         },
         summary: {
           productsCents: summary?.productsCents || 0,
