@@ -117,7 +117,16 @@ export default function Panel(){
     
     try {
       const next=await api();
-      if(next.disabled){setMessage('Central indisponível.');setData({})}else setData(next);
+      if(next.disabled){setMessage('Central indisponível.');setData({})}
+      else {
+        const code=new URLSearchParams(window.location.search).get('comanda');
+        if(next.person?.role==='admin'&&!next.demo&&code&&/^[A-Za-z0-9-]{3,80}$/.test(code)){
+          window.location.replace('/api/central/comanda?code='+encodeURIComponent(code));
+          return;
+        }
+        if(next.person&&code&&next.person.role!=='admin')setMessage('A abertura de comandas é restrita à administração.');
+        setData(next);
+      }
     } catch(e){
       setData({});
       if(e.status!==401) setMessage('Não foi possível carregar a central. Tente novamente.');
