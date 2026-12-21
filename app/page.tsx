@@ -1376,6 +1376,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       submission.current={key:'',code:''};
       setLastSubmittedOrder({
         orderCode: submittedOrderCode,
+        waUpdates,
         name: customer.name.trim(),
         phone: customer.phone.trim(),
         eventDate: details.eventDate,
@@ -3193,6 +3194,17 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
               <div><span>Entrada prevista (60%)</span><strong>{formatMoney(lastSubmittedOrder.deposit)}</strong></div>
               {lastSubmittedOrder.balance > 0 && <div><span>Restante (40%)</span><strong>{formatMoney(lastSubmittedOrder.balance)}</strong></div>}
             </div>
+            {lastSubmittedOrder.waUpdates && (
+              <div className="payment-notice-info">
+                <strong>Avisos pelo WhatsApp</strong>
+                <p>Para receber os próximos avisos, envie uma mensagem pelo número cadastrado. Os avisos ficam disponíveis por até 24 horas após cada mensagem sua.</p>
+                <a href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
+                  'Olá! Já enviei minha solicitação ' + lastSubmittedOrder.orderCode + ' pelo site e quero acompanhar o pedido por aqui.'
+                )}`} target="_blank" rel="noreferrer" style={{fontWeight:700,textDecoration:"underline"}}>
+                  Abrir a conversa com a doceria
+                </a>
+              </div>
+            )}
             {lastSubmittedOrder.paymentMethod === "Cartão" && (
               <div className="selected-payment-details card-selected">
                 <strong>Pedido registrado com sucesso!</strong>

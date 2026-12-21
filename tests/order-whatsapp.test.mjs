@@ -237,3 +237,12 @@ test('rotas reais da Central exigem autenticação, salvam primeiro e usam os da
  assert.equal(result.waReady,true);assert.match(result.waLatest[code].description,/Pronto para retirada.*aceito/);
  assert.equal(result.orders[0].paid,16490);
 });
+test('carrinho oferece início de conversa só após aceite e o link não contém valor ou telefone do cliente',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const page=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
+ assert.match(page,/\[waUpdates, setWaUpdates\] = useState\(false\)/);
+ assert.match(page,/phone: customer\.phone\.trim\(\), waUpdates,/);
+ const success=page.split('{lastSubmittedOrder.waUpdates && (')[1].split('{lastSubmittedOrder.paymentMethod')[0];
+ assert.match(success,/wa\.me/);assert.match(success,/lastSubmittedOrder\.orderCode/);
+ assert.doesNotMatch(success,/lastSubmittedOrder\.(name|phone|total|address|balance)/);
+});

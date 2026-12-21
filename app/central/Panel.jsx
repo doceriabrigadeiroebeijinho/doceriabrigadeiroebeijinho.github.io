@@ -174,7 +174,7 @@ export default function Panel(){
       {data&&!role&&<><Login run={run} busy={busy}/></>}
       {demo&&<p><a href="/central">Voltar à central</a></p>}
       {role&&<>
-        <div className="bb-head"><h1>{titles[role]}</h1>{!demo&&<button className="soft" onClick={load}>Atualizar</button>}</div>
+        <div className="bb-head"><h1>{titles[role]}</h1>{!demo&&<button className="soft" onClick={()=>{setMessage('');void load();}}>Atualizar</button>}</div>
         {role==='admin'&&!demo&&<div className="bb-actions">
           <strong>WhatsApp</strong>
           <span>{data.whatsapp
