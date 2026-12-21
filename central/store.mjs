@@ -1,4 +1,4 @@
-import {createHash} from 'node:crypto';
+import {createHash,createHmac} from 'node:crypto';
 
 export function sandbox() {
   return process.env.VERCEL_ENV === 'preview' || process.env.CENTRAL_MODE === 'teste';
@@ -39,8 +39,13 @@ export async function list(sql,user) {
     const orders=await sql('SELECT o.*,r.backup FROM orders o LEFT JOIN site_receipts r ON o.code=r.code ORDER BY CASE WHEN o.stage IN (\'cancelado\',\'concluido\') THEN 1 ELSE 0 END,o.event_at,o.code LIMIT 500');
     const profile=await localCourier(sql);
     const drivers=(await sql("SELECT uid,email FROM people WHERE role='entregador' ORDER BY email")).filter(d=>d.uid!==LOCAL_COURIER_UID||profile).map(d=>d.uid===LOCAL_COURIER_UID?{...d,name:profile.name,phone:profile.phone}:d);
-    const handoffs=await sql('SELECT * FROM handoffs ORDER BY created_at');
-    return {orders,drivers,handoffs};
+    const [handoffs,whatsapp]=await Promise.all([
+      sql('SELECT * FROM handoffs ORDER BY created_at'),
+      // A missing activity summary must never block order management.
+      sql("SELECT COUNT(*) AS total,MAX(created_at) AS latest FROM wa_events WHERE id GLOB 'in:*' AND created_at>=unixepoch()-86400")
+        .then(rows=>rows[0]).catch(()=>null)
+    ]);
+    return {orders,drivers,handoffs,whatsapp};
   }
   if(user.role==='entregador') return {orders:await sql(
     "SELECT code,name,phone,event_at,address,service,stage,version,total-paid AS balance_due FROM orders WHERE driver=? AND service='Entrega' AND stage IN ('pronto','rota') ORDER BY event_at",user.uid)};
@@ -87,6 +92,33 @@ export async function change(sql,user,input) {
   const changed=await sql('UPDATE orders SET stage=?,driver=?,paid=?,actor=?,note=?,version=version+1 WHERE code=? AND version=?'+guard+' RETURNING code',
     stage,driver,paid,user.uid,note,code,version,...(guard?[driver]:[]));
   if(!changed.length) fail('Outra pessoa atualizou o pedido.',409);
+}
+
+// A conversa continua no WhatsApp. Gravar só o recibo da mensagem, sem texto,
+// telefone ou identificador bruto. O motivo vazio não dispara o gatilho de pausa.
+export async function recordInbound(sql,messages,secret) {
+  const rows=new Map();
+  for(const message of messages) {
+    if(typeof message?.id!=='string'||!message.id.trim()) fail('Mensagem sem identificador.',503);
+    const id='in:'+digest(message.id);
+    if(rows.has(id)) continue;
+    const contact=typeof message.from==='string'&&message.from
+      ? createHmac('sha256',secret).update('wa-contact:').update(message.from).digest('hex') : '';
+    const time=/^\d{10}$/.test(String(message.timestamp))?Number(message.timestamp):null;
+    rows.set(id,[id,contact,time]);
+  }
+  // One round trip per normal batch. The unique key also covers retries after
+  // partial success, including concurrent deliveries to different instances.
+  let inserted=0;
+  const values=[...rows.values()];
+  for(let i=0;i<values.length;i+=30) {
+    const batch=values.slice(i,i+30);
+    const slots=batch.map(()=>"(?,?,'',min(coalesce(?,unixepoch()),unixepoch()))").join(',');
+    const saved=await sql('INSERT INTO wa_events(id,contact,reason,created_at) VALUES '+slots+
+      ' ON CONFLICT(id) DO NOTHING RETURNING id',...batch.flat());
+    inserted+=saved.length;
+  }
+  return {received:values.length,inserted};
 }
 
 // Processa apenas o contato autorizado pelo filtro do piloto. Nenhum texto ou telefone é salvo.

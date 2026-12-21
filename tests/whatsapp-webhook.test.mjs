@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import { afterEach, beforeEach, test } from "node:test";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { list } from "../central/store.mjs";
 import { GET, POST } from "../app/api/whatsapp/webhook/route.ts";
 
 const url = "https://shop.example/api/whatsapp/webhook";
-const envKeys = ["META_APP_SECRET", "WHATSAPP_WEBHOOK_VERIFY_TOKEN", "WHATSAPP_BUSINESS_ACCOUNT_ID", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_BOT_WEBHOOK_URL"];
+const envKeys = ["META_APP_SECRET", "WHATSAPP_WEBHOOK_VERIFY_TOKEN", "WHATSAPP_BUSINESS_ACCOUNT_ID", "WHATSAPP_PHONE_NUMBER_ID", "WHATSAPP_BOT_WEBHOOK_URL",
+  "VERCEL_ENV", "CENTRAL_MODE", "D1_ACCOUNT_ID", "D1_DATABASE_ID", "D1_API_TOKEN"];
 const original = Object.fromEntries(envKeys.map(key => [key, process.env[key]]));
 
 beforeEach(() => {
+  for (const key of envKeys) delete process.env[key];
   process.env.META_APP_SECRET = "test-app-secret";
   process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN = "test-verify";
   process.env.WHATSAPP_BUSINESS_ACCOUNT_ID = "shop";
@@ -32,6 +37,80 @@ function batch(...entries) {
   return JSON.stringify({ object: "whatsapp_business_account", entry: entries });
 }
 const incoming = entry("shop", "shop-phone", { messages: [{ id: "message-1", type: "text" }] });
+
+function central(t, failOnceAt = 0) {
+  Object.assign(process.env, {
+    VERCEL_ENV: "production", CENTRAL_MODE: "producao",
+    D1_ACCOUNT_ID: "local", D1_DATABASE_ID: "test", D1_API_TOKEN: "fake"
+  });
+  const db = new DatabaseSync(":memory:");
+  t.after(() => db.close());
+  db.exec(readFileSync(new URL("../central/schema.sql", import.meta.url), "utf8"));
+  const sql = async (query, ...args) => db.prepare(query).all(...args);
+  let calls = 0;
+  const requests = t.mock.method(globalThis, "fetch", async (dest, init) => {
+    assert.equal(String(dest), "https://api.cloudflare.com/client/v4/accounts/local/d1/database/test/query");
+    if (++calls === failOnceAt) return Response.json({success:false}, {status:503});
+    const body = JSON.parse(init.body);
+    assert.ok(body.params.length <= 100);
+    const results = await sql(body.sql, ...body.params);
+    return Response.json({success:true, result:[{success:true, results}]});
+  });
+  const info = t.mock.method(console, "info", () => {});
+  const warn = t.mock.method(console, "warn", () => {});
+  return {sql, requests, info, warn};
+}
+
+test("Central accepts signed receipts once, keeps the original time and shows only an admin summary", async t => {
+  const {sql, requests, info} = central(t);
+  const ts = Math.floor(Date.now()/1000)-60;
+  const original = {id:"wamid.private-id",from:"31000000000",type:"text",text:{body:"private-text"},timestamp:String(ts)};
+  const message = entry("shop","shop-phone",{messages:[original,original,
+    {...original,id:"private-image",type:"image",timestamp:String(ts-120)},
+    {...original,id:"private-old",timestamp:String(ts-90000)}]});
+  const data = batch(message,entry("another","shop-phone",{messages:[{id:"private-other"}]}));
+  const responses = await Promise.all([POST(post(data)),POST(post(data))]);
+  for (const result of responses) {
+    assert.equal(result.status,200);
+    assert.equal(await result.text(),"EVENT_RECEIVED");
+  }
+  const rows = await sql("SELECT * FROM wa_events");
+  assert.equal(rows.length,3);
+  assert.equal(requests.mock.callCount(),2);
+  assert.deepEqual(info.mock.calls.map(c=>c.arguments[1].inserted).sort(),[0,3]);
+  assert.doesNotMatch(JSON.stringify([rows,requests.mock.calls.map(c=>c.arguments[1].body),
+    info.mock.calls.map(c=>c.arguments)]),/private-|wamid|31000000000/);
+  const {whatsapp} = await list(sql,{role:"admin"});
+  assert.deepEqual({...whatsapp},{total:2,latest:ts});
+  for (const role of ["cliente","entregador"]) assert.equal("whatsapp" in await list(sql,{role,uid:"test"}),false);
+  for (const name of ["orders","notices","handoffs"]) assert.equal((await sql("SELECT * FROM "+name)).length,0);
+});
+
+test("Central retries partial batches without duplicating receipts or logging private data", async t => {
+  const {sql,warn} = central(t,2);
+  const data = batch(entry("shop","shop-phone",{messages:Array.from({length:35},(_,i)=>({id:"wamid."+i}))}));
+  assert.equal((await POST(post(data))).status,503);
+  assert.equal((await sql("SELECT * FROM wa_events")).length,30);
+  assert.equal((await POST(post(data))).status,200);
+  assert.equal((await sql("SELECT * FROM wa_events")).length,35);
+  assert.deepEqual(warn.mock.calls[0].arguments,["WhatsApp inbound receipts unavailable"]);
+});
+
+test("Central validates the complete batch, ignores foreign messages and separates delivery events", async t => {
+  const {requests,sql} = central(t);
+  const receipt = entry("shop","shop-phone",{statuses:[{id:"outgoing",status:"sent"}]});
+  assert.equal((await POST(post(batch(incoming),"wrong"))).status,403);
+  assert.equal((await POST(post(batch(incoming,{id:"not-an-entry"})))).status,400);
+  assert.equal((await POST(post(batch(incoming,entry("shop","shop-phone",{messages:[{}]}))))).status,503);
+  assert.equal((await POST(post(batch(receipt,entry("shop","other",{messages:[{id:"other"}]}))))).status,200);
+  assert.equal(requests.mock.callCount(),0);
+  assert.equal((await POST(post(batch(receipt,incoming)))).status,200);
+  assert.equal((await sql("SELECT * FROM wa_events")).length,1);
+  delete process.env.D1_DATABASE_ID;
+  assert.equal((await POST(post(batch(incoming)))).status,503);
+  assert.equal((await POST(post(batch(receipt)))).status,200);
+  assert.equal(requests.mock.callCount(),1);
+});
 
 test("challenge is returned verbatim only with the correct mode and token", async () => {
   const challenge = url + "?hub.mode=subscribe&hub.verify_token=test-verify&hub.challenge=001203";

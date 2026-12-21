@@ -1,4 +1,5 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { live, query, recordInbound } from "../../../../central/store.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -121,9 +122,22 @@ export async function POST(request: Request) {
   for (const event of events) recordStatus(event, seen);
   if (!incoming.length) return reply(200, "EVENT_RECEIVED");
 
-  // Keep inbound deliveries retryable until the doceria's own consumer is ready.
+  // An explicitly configured bot remains the sole consumer. Otherwise the
+  // production Central records receipts locally, without sending a second reply.
   const botUrl = process.env.WHATSAPP_BOT_WEBHOOK_URL;
-  if (!botUrl) return reply(503, "Message handler is unavailable");
+  if (!botUrl) {
+    if (!live()) return reply(503, "Message handler is unavailable");
+    const messages = incoming.flatMap(entry => entry.changes.flatMap(change => change.value?.messages ?? []));
+    try {
+      const { received, inserted } = await recordInbound(query, messages, secret);
+      console.info("WhatsApp inbound receipts", { received, inserted });
+      return reply(200, "EVENT_RECEIVED");
+    } catch {
+      // No request data or D1 errors in logs. A retry can safely repeat a batch.
+      console.warn("WhatsApp inbound receipts unavailable");
+      return reply(503, "Message handler is unavailable");
+    }
+  }
 
   try {
     const target = new URL(botUrl);

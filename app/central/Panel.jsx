@@ -171,6 +171,16 @@ export default function Panel(){
       {demo&&<p><a href="/central">Voltar à central</a></p>}
       {role&&<>
         <div className="bb-head"><h1>{titles[role]}</h1>{!demo&&<button className="soft" onClick={load}>Atualizar</button>}</div>
+        {role==='admin'&&!demo&&<div className="bb-actions">
+          <strong>WhatsApp</strong>
+          <span>{data.whatsapp
+            ? (data.whatsapp.total===1?'1 mensagem recebida':data.whatsapp.total+' mensagens recebidas')+' nas últimas 24 h'
+            : 'Resumo temporariamente indisponível'}</span>
+          {data.whatsapp?.latest>0&&<span>Última em {new Date(data.whatsapp.latest*1000).toLocaleString('pt-BR',{
+            timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'
+          })}</span>}
+          <a href="https://web.whatsapp.com/" target="_blank" rel="noreferrer">Abrir WhatsApp Web ↗</a>
+        </div>}
         {role==='admin'&&data.handoffs?.map(h=><div key={h.contact} className="bb-alert">Piloto do WhatsApp em pausa · {h.reason} <button onClick={()=>run({action:'retomar',contact:h.contact})}>Retomar piloto</button></div>)}
 
         {role==='admin'&&!demo&&<AdminTools orders={orders} onRefresh={load} onOpenOrder={code=>{setFilter('');setTerm(code);document.getElementById('bb-order-list')?.scrollIntoView({behavior:'smooth'})}}/>}
