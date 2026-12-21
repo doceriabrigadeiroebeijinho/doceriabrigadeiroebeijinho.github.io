@@ -2,6 +2,7 @@ import {enabled,fail,query,list,change} from '../../../central/store.mjs';
 import {auth,current,sameSite} from '../../../central/auth.mjs';
 import {autoCalendarAfterMutation} from '../../../central/calendar-sync.mjs';
 import {syncManualGoogle} from '../../../central/manual-google.mjs';
+import {notifyOrder,noticeSummary,testWhatsApp} from '../../../central/order-whatsapp.mjs';
 
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
@@ -20,17 +21,23 @@ async function handle(req: Request){
         return Response.json({message:result.message||''},{headers:result.cookie?{...headers,'Set-Cookie':result.cookie}:headers});
       }
       const person=await current(req);
+      if(input.action==='testarWhatsApp'){
+        return Response.json(await testWhatsApp(query,person,input),{headers});
+      }
       if(input.action==='sincronizarManual'){
         const sync=await syncManualGoogle(query,person,input.action,input.code);
         return Response.json({ok:true,...sync},{headers});
       }
       await change(query,person,input);
-      const calendar=await autoCalendarAfterMutation(query,person,input);
-      const manual=await syncManualGoogle(query,person,input.action,input.code);
-      return Response.json({ok:true,...calendar,...manual},{headers});
+      const [calendar,manual,notification]=await Promise.all([
+        autoCalendarAfterMutation(query,person,input),syncManualGoogle(query,person,input.action,input.code),
+        notifyOrder(query,person,input)
+      ]);
+      return Response.json({ok:true,...calendar,...manual,...notification},{headers});
     }
     const person=await current(req);
-    return Response.json({person,...await list(query,person)},{headers});
+    const [data,notices]=await Promise.all([list(query,person),noticeSummary(query,person)]);
+    return Response.json({person,...data,...notices},{headers});
   }catch(e){
     const err=e as Error & {status?:number};
     return Response.json({error:err.status?err.message:'Serviço temporariamente indisponível.'},{status:err.status||503,headers});

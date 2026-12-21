@@ -25,25 +25,26 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
   async function save(input,after){
     if(busy)return;
     setBusy(true);setError('');setMessage('');
-    try{const result=await api(input);after?.(result);setMessage(result.message||'Registro salvo. Nenhuma mensagem foi enviada.');await load();await onRefresh();}
+    try{const result=await api(input);after?.(result);setMessage([result.message||'Registro salvo.',result.waMessage].filter(Boolean).join(' '));await load();await onRefresh();}
     catch(e){setError(e.message);}
     finally{setBusy(false);}
   }
   const customers=info?.customers||[];
   function edit(o){
     const d=JSON.parse(o.details||'{}'),summary=d.summary||{};
-    setOrder({...freshOrder(),code:o.code,version:o.version,stage:o.stage,customerId:d.customerId||'',eventDate:o.event_at.slice(0,10),eventTime:o.event_at.slice(11,16),service:o.service,address:o.address,
+    setOrder({...freshOrder(),code:o.code,version:o.version,stage:o.stage,customerId:d.customerId||'',waConfirmedPhone:d.waUpdates===true?o.phone:'',eventDate:o.event_at.slice(0,10),eventTime:o.event_at.slice(11,16),service:o.service,address:o.address,
       paymentMethod:['Pix','Cartão','Dinheiro','Outro'].find(x=>String(d.paymentMethod||'').startsWith(x))||'Não definido',personalization:d.personalization?.manual||'',
       discount:reais((summary.couponDiscountCents||0)+(summary.pixDiscountCents||0)),delivery:reais(summary.deliveryCents||0),reason:'',
       items:d.items?.length?d.items.map(i=>({name:i.name,variant:i.variant||'',quantity:i.quantity,unit:reais(Number.isSafeInteger(i.unitCents)?i.unitCents:(Number.isSafeInteger(i.totalCents)&&i.quantity>0&&i.totalCents%i.quantity===0?i.totalCents/i.quantity:undefined))})): [blankItem()]});
   }
   const updateOrder=(key,value)=>setOrder(o=>({...o,[key]:value}));
   const updateItem=(index,key,value)=>setOrder(o=>({...o,items:o.items.map((it,i)=>i===index?{...it,[key]:value}:it)}));
-  function chooseCustomer(id){const c=customers.find(x=>x.id===id);setOrder(o=>({...o,customerId:id,address:c?.address||o.address}));}
+  function chooseCustomer(id){const c=customers.find(x=>x.id===id);setOrder(o=>({...o,customerId:id,waConfirmedPhone:'',address:c?.address||o.address}));}
+  const orderPhone=customers.find(c=>c.id===order?.customerId)?.phone;
   function submitOrder(event){event.preventDefault();try{
     const f=new FormData(event.currentTarget);
     const {delivery,discount,items,...rest}=order;
-    save({...rest,action:order.code?'pedidoEditar':'pedidoCriar',checked:f.has('checked'),deliveryCents:cents(delivery),discountCents:cents(discount),
+    save({...rest,waUpdates:!!orderPhone&&order.waConfirmedPhone===orderPhone,action:order.code?'pedidoEditar':'pedidoCriar',checked:f.has('checked'),deliveryCents:cents(delivery),discountCents:cents(discount),
       items:items.map(({unit,quantity,...i})=>({...i,quantity:Number(quantity),unitCents:cents(unit)}))},()=>setOrder(null));
     }catch(e){setError(e.message);}
   }
@@ -60,7 +61,7 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
     {info&&['agenda','producao'].includes(tab)&&<Planner key={tab} mode={tab==='producao'?'production':'agenda'} api={api} revision={orderVersions} onOpenOrder={onOpenOrder}/>}
     {info&&tab==='entregadores'&&<>
       <h2>Entregador único</h2>
-      <p>O acesso é feito com WhatsApp e PIN de 6 números, sem SMS ou e-mail. As entregas sem atribuição são destinadas automaticamente ao entregador quando marcadas como prontas. Nenhuma mensagem é enviada automaticamente.</p>
+      <p>O acesso é feito com WhatsApp e PIN de 6 números, sem SMS ou e-mail. As entregas sem atribuição são destinadas automaticamente ao entregador quando marcadas como prontas. O entregador consulta as rotas na Central.</p>
       <p>{info.courier?'Acesso configurado: '+info.courier.name:'Acesso ainda não configurado.'}</p>
       <form key={info.courier?.uid||'novo'} className="bb-admin-form" onSubmit={e=>{e.preventDefault();const form=e.currentTarget,f=new FormData(form);save({action:'entregadorConfigurar',name:f.get('name'),phone:f.get('phone'),password:f.get('password'),checked:f.has('checked')},()=>form.reset())}}>
         <div className="bb-admin-fields">
@@ -100,6 +101,9 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
           {order.service==='Entrega'&&<label>Endereço<input required maxLength={500} value={order.address} onChange={e=>updateOrder('address',e.target.value)}/></label>}
           <label>Pagamento previsto<select value={order.paymentMethod} onChange={e=>updateOrder('paymentMethod',e.target.value)}>{['Não definido','Pix','Cartão','Dinheiro','Outro'].map(x=><option key={x}>{x}</option>)}</select></label>
         </div>
+        {orderPhone&&<label className="bb-check"><input type="checkbox" checked={order.waConfirmedPhone===orderPhone}
+          onChange={e=>updateOrder('waConfirmedPhone',e.target.checked?orderPhone:'')}/>
+          O cliente autorizou receber avisos deste pedido pelo WhatsApp final {orderPhone.slice(-4)}. Somente durante o atendimento gratuito.</label>}
         {order.eventDate&&<p>Data selecionada: <b>{order.eventDate.split('-').reverse().join('/')} {order.eventTime&&'às '+order.eventTime}</b></p>}
         <h3>Itens e personalizações</h3>
         {order.items.map((it,i)=><div className="bb-admin-fields bb-admin-item" key={i}>

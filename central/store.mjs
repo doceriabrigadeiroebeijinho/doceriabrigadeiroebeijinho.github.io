@@ -94,17 +94,26 @@ export async function change(sql,user,input) {
   if(!changed.length) fail('Outra pessoa atualizou o pedido.',409);
 }
 
+export function contactKey(phone,secret){
+  return createHmac('sha256',secret).update('wa-contact:').update(phone).digest('hex');
+}
+
 // A conversa continua no WhatsApp. Gravar só o recibo da mensagem, sem texto,
 // telefone ou identificador bruto. O motivo vazio não dispara o gatilho de pausa.
 export async function recordInbound(sql,messages,secret) {
   const rows=new Map();
   for(const message of messages) {
     if(typeof message?.id!=='string'||!message.id.trim()) fail('Mensagem sem identificador.',503);
-    const id='in:'+digest(message.id);
-    if(rows.has(id)) continue;
-    const contact=typeof message.from==='string'&&message.from
-      ? createHmac('sha256',secret).update('wa-contact:').update(message.from).digest('hex') : '';
+    const text=typeof message.text?.body==='string'?message.text.body.trim().toLowerCase():'';
+    const stop=/^(sair|stop|parar|parar avisos|cancelar avisos|descadastrar|não quero (mais )?(receber )?(avisos|mensagens))[. !]*$/.test(text);
     const time=/^\d{10}$/.test(String(message.timestamp))?Number(message.timestamp):null;
+    const validTime=time && time<=Math.floor(Date.now()/1000)+60;
+    const fromUser=['text','image','audio','video','document','sticker','location','contacts','interactive','button','order'].includes(message.type);
+    const kind=stop?'stop':!validTime||!fromUser?'ignore':
+      text==='ativar avisos'?'start':'msg';
+    const id='in:'+kind+':'+digest(message.id);
+    if(rows.has(id)) continue;
+    const contact=typeof message.from==='string'&&message.from ? contactKey(message.from,secret) : '';
     rows.set(id,[id,contact,time]);
   }
   // One round trip per normal batch. The unique key also covers retries after

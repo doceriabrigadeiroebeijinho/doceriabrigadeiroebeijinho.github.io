@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { live, query, recordInbound } from "../../../../central/store.mjs";
+import { saveDeliveryStatuses } from "../../../../central/order-whatsapp.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ export function GET(request: Request) {
 
 type DeliveryStatus = {
   id?: string;
+  biz_opaque_callback_data?: string;
   status?: string;
   timestamp?: string;
   errors?: { code?: number }[];
@@ -120,6 +122,14 @@ export async function POST(request: Request) {
   // callbacks never depend on the bot and never trigger an outbound message.
   const seen = new Set<string>();
   for (const event of events) recordStatus(event, seen);
+  // Process only our own signed delivery callbacks. A transient database
+  // failure can be retried without sending again or regressing a read receipt.
+  try {
+    await saveDeliveryStatuses(query,events);
+  } catch {
+    console.warn("WhatsApp notification status unavailable");
+    return reply(503, "Delivery status temporarily unavailable");
+  }
   if (!incoming.length) return reply(200, "EVENT_RECEIVED");
 
   // An explicitly configured bot remains the sole consumer. Otherwise the

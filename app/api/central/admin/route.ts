@@ -4,6 +4,7 @@ import {adminOverview,adminAction} from '../../../../central/admin.mjs';
 import {transfer} from '../../../../central/transfer.mjs';
 import {autoCalendarAfterMutation} from '../../../../central/calendar-sync.mjs';
 import {checkManualGoogle,syncManualGoogle} from '../../../../central/manual-google.mjs';
+import {notifyOrder} from '../../../../central/order-whatsapp.mjs';
 
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
@@ -23,10 +24,12 @@ async function handle(req: Request){
     if(['arquivo','imagem'].includes(input.action))return Response.json(await transfer(query,user,input),{headers});
     if(!['clienteSalvar','agendaConsultar','pedidoCriar','pedidoEditar','registrarPagamento','entregadorConfigurar'].includes(input.action))return Response.json({error:'Operação indisponível.'},{status:403,headers});
     const result=await adminAction(query,user,input,Date.now());
-    const calendar=await autoCalendarAfterMutation(query,user,input);
     const code=result && typeof result==='object' && 'code' in result ? result.code : undefined;
-    const manual=await syncManualGoogle(query,user,input.action,code);
-    return Response.json({...result,...calendar,...manual},{headers});
+    const [calendar,manual,notification]=await Promise.all([
+      autoCalendarAfterMutation(query,user,input),syncManualGoogle(query,user,input.action,code),
+      notifyOrder(query,user,input)
+    ]);
+    return Response.json({...result,...calendar,...manual,...notification},{headers});
   }catch(e){
     const err=e as Error & {status?:number};
     return Response.json({error:err.status?err.message:'Central administrativa indisponível. Tente novamente.'},{status:err.status||503,headers});

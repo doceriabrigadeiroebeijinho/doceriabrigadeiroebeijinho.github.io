@@ -134,7 +134,14 @@ export async function adminAction(sql,user,b,now=Date.now(),quoteProvider=null){
     if(!['Pix','Cartão','Dinheiro','Outro','Não definido'].includes(method))fail('Forma de pagamento inválida.');
     const review=[urgent?'Menos de 72 h — autorizar exceção':'',b.service==='Entrega'?'Conferir endereço e frete':'','Conferir agenda, personalização e preço manual'].filter(Boolean).join(' • ');
     const prior=old?JSON.parse(old.details):{};
-    const details=JSON.stringify({...prior,...(!edit&&live()?{googleManual:1}:{}),customerId,items,paymentMethod:method,
+    // Permission belongs to this order and recipient. Never inherit it from the profile.
+    const same=edit && old.phone===customer.phone && prior.customerId===customerId;
+    const keep=same && prior.waUpdates===true && b.waUpdates!==false;
+    const authorize=b.waUpdates===true && b.waConfirmedPhone===customer.phone;
+    const permission=keep ? {} : authorize
+      ? {waUpdates:true,waConsentAt:now,waConsentBy:'equipe'}
+      : {waUpdates:undefined,waConsentAt:undefined,waConsentBy:undefined};
+    const details=JSON.stringify({...prior,...permission,...(!edit&&live()?{googleManual:1}:{}),customerId,items,paymentMethod:method,
       personalization:{...prior.personalization,manual:clean(b.personalization,1000)},summary:{productsCents,deliveryCents,couponDiscountCents:discount,pixDiscountCents:0,
       totalCents:total,depositCents:deposit,balanceCents:total-deposit},manualPricing:true});
     if(details.length>45000)fail('Pedido muito longo.');

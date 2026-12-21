@@ -9,6 +9,7 @@ type OrderRequestBody = {
   orderCode?: string;
   name?: string;
   phone?: string;
+  waUpdates?: boolean;
   birthDate?: string | null;
   eventDate?: string;
   eventTime?: string;

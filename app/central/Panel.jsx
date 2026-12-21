@@ -47,7 +47,7 @@ function Login({run,busy}){
   </form>;
 }
 
-function Card({o,role,drivers,run,demo,busy}){
+function Card({o,role,drivers,run,demo,busy,notice}){
   const admin=role==='admin', courier=role==='entregador', delivery=o.service==='Entrega';
   const details=o.details?JSON.parse(o.details):{};
   const [op,setOp]=useState('');
@@ -59,6 +59,10 @@ function Card({o,role,drivers,run,demo,busy}){
     <h2>{role==="cliente"?o.service:o.name||o.service}</h2>
     <small>{o.code}{o.name&&role!=='cliente'?' · '+o.service:''}</small>
     {admin&&<p><b>Origem:</b> {sourceLabel(o.source)}</p>}
+    {admin&&!demo&&['manual','site'].includes(o.source)&&<div>
+      <p><b>WhatsApp</b> · {details.waUpdates===true?'Avisos autorizados':'Sem autorização para avisos automáticos'}</p>
+      {notice&&<p role="status">Último aviso · {notice.description} · {new Date(notice.at*1000).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</p>}
+    </div>}
     {admin&&!demo&&<p><a href={'/api/central/comanda?code='+encodeURIComponent(o.code)} target="_blank" rel="noopener noreferrer">Abrir comanda</a></p>}
     {admin&&o.source==='site'&&o.backup!=='salvo'&&<p className="bb-alert">Pedido salvo na Central. Confira a planilha, a agenda e o e-mail interno.</p>}
     {admin&&!demo&&o.source==='manual'&&details.googleManual===1&&(
@@ -147,8 +151,8 @@ export default function Panel(){
     setBusy(true);
     try {
       const result=await api(input);
-      if(result.message) setMessage(result.message);
-      if(input.code || !result.message) {if(!result.message){setFilter('');setTerm('');}await load();}
+      if(result.message||result.waMessage) setMessage([result.message,result.waMessage].filter(Boolean).join(' '));
+      if(input.code || !result.message || input.action==='testarWhatsApp') {if(!result.message&&!result.waMessage){setFilter('');setTerm('');}await load();}
     } catch(e) {
       if(e.status===401) setData({});
       setMessage(e.message);
@@ -181,6 +185,25 @@ export default function Panel(){
           })}</span>}
           <a href="https://web.whatsapp.com/" target="_blank" rel="noreferrer">Abrir WhatsApp Web ↗</a>
         </div>}
+        {role==='admin'&&!demo&&<div className="bb-card">
+          <strong>{data.waReady?'Avisos automáticos de pedidos':'Envio automático indisponível'}</strong>
+          <p>Somente para quem autorizou e conversou com a doceria nas últimas 24 h. A Central interrompe os envios cinco minutos antes do fim do prazo. Fora desse período, confira a conversa manualmente.</p>
+          {data.waTest&&<p role="status">Último teste · {data.waTest.description} · {new Date(data.waTest.at*1000).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo'})}</p>}
+          {data.waReady&&<details>
+            <summary>Testar no meu WhatsApp</summary>
+            <form className="bb-admin-form" onSubmit={e=>{
+              e.preventDefault();
+              const f=new FormData(e.currentTarget);
+              run({action:'testarWhatsApp',phone:f.get('phone'),checked:f.has('checked')});
+              e.currentTarget.reset();
+            }}>
+              <label>Meu número pessoal com DDD<input required name="phone" type="tel" autoComplete="off" maxLength={22}/></label>
+              <label><input type="checkbox" required name="checked"/> Confirmo que este número é meu e autorizo uma mensagem de teste.</label>
+              <p>Um teste por dia, sem criar pedido. Use Atualizar para conferir a entrega.</p>
+              <button disabled={busy}>Enviar teste gratuito</button>
+            </form>
+          </details>}
+        </div>}
         {role==='admin'&&data.handoffs?.map(h=><div key={h.contact} className="bb-alert">Piloto do WhatsApp em pausa · {h.reason} <button onClick={()=>run({action:'retomar',contact:h.contact})}>Retomar piloto</button></div>)}
 
         {role==='admin'&&!demo&&<AdminTools orders={orders} onRefresh={load} onOpenOrder={code=>{setFilter('');setTerm(code);document.getElementById('bb-order-list')?.scrollIntoView({behavior:'smooth'})}}/>}
@@ -190,7 +213,7 @@ export default function Panel(){
             {Object.entries(steps).map(([k,v])=><option key={k} value={k}>{v} ({orders.filter(o=>o.stage===k).length})</option>)}</select>
         </div>
         {!list.length&&<p>Nenhum pedido para exibir.</p>}
-        <div className="bb-grid">{list.map(o=><Card key={role+o.code+o.version} o={o} role={role} run={run} busy={busy} drivers={data.drivers||[]} demo={demo}/>)}</div>
+        <div className="bb-grid">{list.map(o=><Card key={role+o.code+o.version} o={o} role={role} run={run} busy={busy} drivers={data.drivers||[]} demo={demo} notice={data.waLatest?.[o.code]}/>)}</div>
       </>}
     </div>
   </main>;

@@ -418,6 +418,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   const [quotedFee, setDeliveryFee] = useState(0);
   const submission=useRef({key:'',code:''});
   const [orderSubmitting, setOrderSubmitting] = useState(false);
+  const [waUpdates, setWaUpdates] = useState(false);
   const [orderSuccessOpen, setOrderSuccessOpen] = useState(false);
   const [lastSubmittedOrder, setLastSubmittedOrder] = useState<any>(null);
   const [customerPortalOpen, setCustomerPortalOpen] = useState(false);
@@ -1349,7 +1350,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          orderCode, name: customer.name.trim(), phone: customer.phone.trim(),
+          orderCode, name: customer.name.trim(), phone: customer.phone.trim(), waUpdates,
           eventDate: details.eventDate, eventTime: details.eventTime, service: delivery.service,
           address: delivery.service === "Entrega" ? formattedAddress : ORIGIN,
           items: cart.map((item) => ({ id:item.id, name: item.name, variant: item.variant, type: item.type, quantity: item.qty, totalCents: Math.round(cartItemTotal(item) * 100) })),
@@ -1412,6 +1413,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
         status: "Solicitação recebida — aguardando confirmação da data e da entrada",
       });
       setOrderSuccessOpen(true);
+      setWaUpdates(false);
       setOrderOpen(false);
     } catch (error) {
       setToast(error instanceof Error ? error.message : "Não foi possível registrar o pedido. Tente novamente.");
@@ -2724,11 +2726,18 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                       <input
                         type="tel"
                         value={customer.phone}
-                        onChange={(event) =>
-                          setCustomer((current) => ({ ...current, phone: event.target.value }))
-                        }
+                        onChange={(event) => {
+                          const phone = event.target.value;
+                          setWaUpdates(false);
+                          setCustomer((current) => ({ ...current, phone }));
+                        }}
                         placeholder="(31) 99999-9999"
                       />
+                    </label>
+                    <label className="full-field" style={{display:"flex",flexDirection:"row",gap:10,alignItems:"flex-start",fontWeight:400}}>
+                      <input type="checkbox" checked={waUpdates} onChange={event => setWaUpdates(event.target.checked)}
+                        style={{width:18,height:18,minHeight:18,marginTop:2,flexShrink:0,accentColor:"#703c32"}} />
+                      <span>Quero receber pelo WhatsApp da Brigadeiro &amp; Beijinho avisos de confirmação, pagamento e retirada ou entrega deste pedido. É opcional. Para parar, responda SAIR.</span>
                     </label>
                   </div>
                   <div className="service-selector">
