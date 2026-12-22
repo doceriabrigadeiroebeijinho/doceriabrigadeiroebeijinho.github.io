@@ -30,21 +30,29 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
     finally{setBusy(false);}
   }
   const customers=info?.customers||[];
+  const savedCustomer=customer.id&&customers.find(c=>c.id===customer.id);
+  const phoneDigits=String(customer.phone||'').replace(/\D/g,'');
+  const samePhone=savedCustomer&&savedCustomer.phone===(phoneDigits.length<=11?'55':'')+phoneDigits;
+  const savedAt=samePhone&&savedCustomer.waSavedAt;
+  const allowUpdates=customer.waPreference==='grant'||(!!savedAt&&customer.waPreference!=='revoke');
   function edit(o){
     const d=JSON.parse(o.details||'{}'),summary=d.summary||{};
-    setOrder({...freshOrder(),code:o.code,version:o.version,stage:o.stage,customerId:d.customerId||'',waConfirmedPhone:d.waUpdates===true?o.phone:'',eventDate:o.event_at.slice(0,10),eventTime:o.event_at.slice(11,16),service:o.service,address:o.address,
+    setOrder({...freshOrder(),code:o.code,version:o.version,stage:o.stage,customerId:d.customerId||'',waChoice:'keep',waOriginalPhone:o.phone,waOriginalConsent:d.waUpdates===true&&!o.waRevoked,eventDate:o.event_at.slice(0,10),eventTime:o.event_at.slice(11,16),service:o.service,address:o.address,
       paymentMethod:['Pix','Cartão','Dinheiro','Outro'].find(x=>String(d.paymentMethod||'').startsWith(x))||'Não definido',personalization:d.personalization?.manual||'',
       discount:reais((summary.couponDiscountCents||0)+(summary.pixDiscountCents||0)),delivery:reais(summary.deliveryCents||0),reason:'',
       items:d.items?.length?d.items.map(i=>({name:i.name,variant:i.variant||'',quantity:i.quantity,unit:reais(Number.isSafeInteger(i.unitCents)?i.unitCents:(Number.isSafeInteger(i.totalCents)&&i.quantity>0&&i.totalCents%i.quantity===0?i.totalCents/i.quantity:undefined))})): [blankItem()]});
   }
   const updateOrder=(key,value)=>setOrder(o=>({...o,[key]:value}));
   const updateItem=(index,key,value)=>setOrder(o=>({...o,items:o.items.map((it,i)=>i===index?{...it,[key]:value}:it)}));
-  function chooseCustomer(id){const c=customers.find(x=>x.id===id);setOrder(o=>({...o,customerId:id,waConfirmedPhone:'',address:c?.address||o.address}));}
-  const orderPhone=customers.find(c=>c.id===order?.customerId)?.phone;
+  function chooseCustomer(id){const c=customers.find(x=>x.id===id);setOrder(o=>({...o,customerId:id,waChoice:o.code?'off':'auto',waOriginalConsent:false,address:c?.address||o.address}));}
+  const selectedCustomer=customers.find(c=>c.id===order?.customerId);
+  const orderPhone=selectedCustomer?.phone;
+  const choice=order?.waChoice||(order?.code?'keep':'auto');
+  const explicit=choice==='once'||choice==='profile';
   function submitOrder(event){event.preventDefault();try{
     const f=new FormData(event.currentTarget);
     const {delivery,discount,items,...rest}=order;
-    save({...rest,waUpdates:!!orderPhone&&order.waConfirmedPhone===orderPhone,action:order.code?'pedidoEditar':'pedidoCriar',checked:f.has('checked'),deliveryCents:cents(delivery),discountCents:cents(discount),
+    save({...rest,waChoice:choice,waUpdates:explicit,waConfirmedPhone:explicit?orderPhone:undefined,action:order.code?'pedidoEditar':'pedidoCriar',checked:f.has('checked'),deliveryCents:cents(delivery),discountCents:cents(discount),
       items:items.map(({unit,quantity,...i})=>({...i,quantity:Number(quantity),unitCents:cents(unit)}))},()=>setOrder(null));
     }catch(e){setError(e.message);}
   }
@@ -80,14 +88,22 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
       <label>Buscar cliente<input type="search" value={search} placeholder="Nome, telefone ou e-mail" onChange={e=>setSearch(e.target.value)}/></label>
 
       <h2 id="bb-cadastro-cliente">{customer.id?'Editar cadastro':'Cadastrar cliente'}</h2>
-      <form onSubmit={e=>{e.preventDefault();save({...customer,action:'clienteSalvar'},()=>setCustomer(blankCustomer));}}>
-        <div className="bb-admin-fields">{[['name','Nome','text',true,120],['phone','WhatsApp com DDD','tel',true,30],['email','E-mail','email',false,254],['birthday','Nascimento (opcional)','date',false],['address','Endereço de entrega','text',false,500],['note','Observação interna','text',false,500]].map(([k,label,type,required,max])=><label key={k}>{label}<input type={type} required={required} maxLength={max} value={customer[k]} onChange={e=>setCustomer(c=>({...c,[k]:e.target.value}))}/></label>)}</div>
+      <form onSubmit={e=>{e.preventDefault();save({...customer,waConfirmedPhone:customer.waPreference==='grant'?customer.phone:undefined,action:'clienteSalvar'},()=>setCustomer(blankCustomer));}}>
+        <div className="bb-admin-fields">{[['name','Nome','text',true,120],['phone','WhatsApp com DDD','tel',true,30],['email','E-mail','email',false,254],['birthday','Nascimento (opcional)','date',false],['address','Endereço de entrega','text',false,500],['note','Observação interna','text',false,500]].map(([k,label,type,required,max])=><label key={k}>{label}<input type={type} required={required} maxLength={max} value={customer[k]} onChange={e=>setCustomer(c=>({...c,[k]:e.target.value,...(k==='phone'?{waPreference:undefined}:{})}))}/></label>)}</div>
+        <label className="bb-check" style={{display:'flex',alignItems:'center',gap:8,margin:'12px 0'}}>
+          <input type="checkbox" style={{width:18,height:18,minHeight:18,flexShrink:0}} disabled={!phoneDigits}
+            checked={allowUpdates} onChange={e=>setCustomer({...customer,waPreference:e.target.checked?(savedAt?undefined:'grant'):(savedAt?'revoke':undefined)})}/>
+          O cliente autorizou avisos de confirmação, pagamento, retirada e entrega pelo WhatsApp nos próximos pedidos.
+        </label>
+        {samePhone&&savedCustomer.waPaused&&<p>O cliente pausou os avisos. Só ele pode reativá-los enviando ATIVAR AVISOS pelo WhatsApp.</p>}
+        {savedAt&&<p>Autorização registrada em {new Date(savedAt).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'})}. Para cancelar, desmarque e salve o cadastro.</p>}
+        {savedCustomer?.waSavedAt&&!samePhone&&<p>O novo telefone precisa de uma nova autorização.</p>}
         <div className="bb-actions"><button disabled={busy}>Salvar cliente</button>{customer.id&&<button type="button" className="soft" onClick={()=>setCustomer(blankCustomer)}>Novo cadastro</button>}</div>
       </form>
       <h2>Cadastros da central</h2>
       <p>{customers.length} registros da central.</p>
 
-      {customers.filter(c=>[c.name,c.phone,c.email].join(' ').toLowerCase().includes(search.toLowerCase())).map(c=><div key={c.id} className="bb-admin-line"><div><b>{c.name}</b><p>{c.phone} · {c.email||'Sem e-mail'} · {c.order_count||0} encomenda(s)</p></div><button type="button" className="soft" onClick={()=>{setCustomer(c);requestAnimationFrame(()=>document.getElementById('bb-cadastro-cliente')?.scrollIntoView())}}>Editar</button><button type="button" onClick={()=>{setOrder({...freshOrder(),customerId:c.id,address:c.address});setTab('pedidos')}}>Nova encomenda</button></div>)}
+      {customers.filter(c=>[c.name,c.phone,c.email].join(' ').toLowerCase().includes(search.toLowerCase())).map(c=><div key={c.id} className="bb-admin-line"><div><b>{c.name}</b><p>{c.phone} · {c.email||'Sem e-mail'} · {c.order_count||0} encomenda(s){c.waPaused?' · Avisos pausados':c.waSavedAt&&' · Autorização de WhatsApp salva'}</p></div><button type="button" className="soft" onClick={()=>{setCustomer(c);requestAnimationFrame(()=>document.getElementById('bb-cadastro-cliente')?.scrollIntoView())}}>Editar</button><button type="button" onClick={()=>{setOrder({...freshOrder(),customerId:c.id,address:c.address});setTab('pedidos')}}>Nova encomenda</button></div>)}
     </>}
     {info&&tab==='pedidos'&&<>
       <div className="bb-actions"><button type="button" disabled={busy} onClick={()=>setOrder(freshOrder())}>Cadastrar pedido manual</button><button className="soft" type="button" onClick={()=>{setTab('clientes');setSearch('');requestAnimationFrame(()=>document.getElementById('bb-cadastro-cliente')?.scrollIntoView())}}>Cadastrar cliente</button></div>
@@ -101,9 +117,17 @@ export default function AdminTools({orders,onRefresh,onOpenOrder}){
           {order.service==='Entrega'&&<label>Endereço<input required maxLength={500} value={order.address} onChange={e=>updateOrder('address',e.target.value)}/></label>}
           <label>Pagamento previsto<select value={order.paymentMethod} onChange={e=>updateOrder('paymentMethod',e.target.value)}>{['Não definido','Pix','Cartão','Dinheiro','Outro'].map(x=><option key={x}>{x}</option>)}</select></label>
         </div>
-        {orderPhone&&<label className="bb-check"><input type="checkbox" checked={order.waConfirmedPhone===orderPhone}
-          onChange={e=>updateOrder('waConfirmedPhone',e.target.checked?orderPhone:'')}/>
-          O cliente autorizou receber avisos deste pedido pelo WhatsApp final {orderPhone.slice(-4)}. Somente durante o atendimento gratuito.</label>}
+        {selectedCustomer?.waPaused&&<p>O cliente pausou os avisos. O pedido será salvo sem envio automático enquanto a pausa durar.</p>}
+        {orderPhone&&<label>Avisos pelo WhatsApp final {orderPhone.slice(-4)}
+          <select value={choice} onChange={e=>updateOrder('waChoice',e.target.value)}>
+            {order.code
+              ? <option value="keep">{order.waOriginalConsent&&order.waOriginalPhone===orderPhone?'Manter a autorização deste pedido':'Manter sem avisos'}</option>
+              : <option value="auto">{selectedCustomer.waSavedAt?'Usar automaticamente a autorização salva':'Sem autorização salva'}</option>}
+            {!order.code&&!selectedCustomer.waSavedAt&&<option value="profile">Cliente autorizou este e os próximos pedidos</option>}
+            <option value="once">Cliente autorizou só este pedido</option>
+            <option value="off">Não enviar avisos neste pedido</option>
+          </select>
+        </label>}
         {order.eventDate&&<p>Data selecionada: <b>{order.eventDate.split('-').reverse().join('/')} {order.eventTime&&'às '+order.eventTime}</b></p>}
         <h3>Itens e personalizações</h3>
         {order.items.map((it,i)=><div className="bb-admin-fields bb-admin-item" key={i}>

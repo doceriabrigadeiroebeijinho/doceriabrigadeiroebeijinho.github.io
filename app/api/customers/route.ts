@@ -10,6 +10,7 @@ type OrderRequestBody = {
   name?: string;
   phone?: string;
   waUpdates?: boolean;
+  waChoice?: 'auto'|'profile'|'once'|'off';
   birthDate?: string | null;
   eventDate?: string;
   eventTime?: string;

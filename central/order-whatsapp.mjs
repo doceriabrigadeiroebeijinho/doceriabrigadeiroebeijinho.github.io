@@ -1,6 +1,7 @@
 import {randomUUID} from 'node:crypto';
 import {live,fail,digest,contactKey} from './store.mjs';
 import {normalizePhone} from './intake-profile.mjs';
+import {grantValid,numbers} from './wa-permissions.mjs';
 
 // Only a freshly committed event is eligible. No backfill, marketing, templates
 // or automatic retries on uncertain outcomes. Protect the order from send failures.
@@ -51,13 +52,6 @@ function configured(){
     process.env.WHATSAPP_BUSINESS_ACCOUNT_ID&&process.env.META_APP_SECRET&&process.env.WHATSAPP_ORDER_ALERTS!=='off');
 }
 
-// Some Brazilian mobile numbers are identified by WhatsApp without the 9.
-// Use only the exact sender from a signed inbound event. Never dial both.
-function numbers(p){
-  const other=/^55[3-9]\d9[6-9]\d{7}$/.test(p)?p.slice(0,4)+p.slice(5):
-    /^55[3-9]\d[6-9]\d{7}$/.test(p)?p.slice(0,4)+'9'+p.slice(4):p;
-  return [p,other];
-}
 async function windowFor(sql,phone,test){
   if(!configured())return {state:'disabled'};
   const choices=numbers(phone);
@@ -79,7 +73,7 @@ async function windowFor(sql,phone,test){
 const mark=async(sql,ticket,state,hash=null,error=null)=>sql(
   "UPDATE wa_order_updates SET state=?,message_hash=?,error_code=?,updated_at=unixepoch() WHERE ticket=? AND state='sending'",
   state,hash,error,ticket);
-async function dispatch(sql,{code,version,kind,body,phone},send){
+async function dispatch(sql,{code,version,kind,body,phone,profileGrant=false},send){
   await sql(schema);
   const test=kind==='teste';
   const ticket='bb1.'+randomUUID();
@@ -89,7 +83,8 @@ async function dispatch(sql,{code,version,kind,body,phone},send){
   const lock=await sql(`INSERT INTO wa_order_updates(ticket,code,version,kind,state)
     SELECT ?,?,?,?,? WHERE ${test
       ?"NOT EXISTS (SELECT 1 FROM wa_order_updates WHERE kind='teste' AND created_at>unixepoch()-86400)"
-      :"EXISTS (SELECT 1 FROM orders WHERE code=? AND version=? AND json_extract(details,'$.waUpdates')=1)"}
+      :"EXISTS (SELECT 1 FROM orders WHERE code=? AND version=? AND json_extract(details,'$.waUpdates')=1"+
+        (profileGrant?" AND "+grantValid:"")+")"}
     ON CONFLICT DO NOTHING RETURNING ticket`,ticket,code,version,kind,state,...(test?[]:[code,version]));
   if(!lock.length)return null;
   if(state!=='sending')return {kind,state};
@@ -120,7 +115,7 @@ export async function notifyOrder(sql,user,input,send=fetch){
       user?.role==='entregador'&&['sair','entregar'].includes(action)))return {};
   try{
     const [row]=await sql(`SELECT o.code,o.source,o.version,o.stage,o.phone,o.event_at,o.service,o.paid,o.total,o.driver,
-      h.stage AS previousStage,h.paid AS previousPaid
+      h.stage AS previousStage,h.paid AS previousPaid,json_extract(o.details,'$.waGrant') AS grantRef
       FROM orders o JOIN history h ON h.code=o.code AND h.version=o.version-1
       JOIN history current_action ON current_action.code=o.code AND current_action.version=o.version
       WHERE o.code=? AND o.version=? AND o.actor=? AND current_action.created_at>=unixepoch()-120
@@ -132,7 +127,7 @@ export async function notifyOrder(sql,user,input,send=fetch){
     const event=orderMessage(row,action);
     if(!event)return {};
     const [kind,body]=event;
-    const result=await dispatch(sql,{code,version:row.version,kind,body:payloadText(body),phone:normalizePhone(row.phone)},send);
+    const result=await dispatch(sql,{code,version:row.version,kind,body:payloadText(body),phone:normalizePhone(row.phone),profileGrant:!!row.grantRef},send);
     if(!result||user.role!=='admin')return {};
     return {waMessage:'WhatsApp · '+describe(result)};
   }catch{

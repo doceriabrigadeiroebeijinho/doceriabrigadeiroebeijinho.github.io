@@ -1,5 +1,6 @@
 import {digest,fail} from './store.mjs';
 import {captureProfile,normalizePhone} from './intake-profile.mjs';
+import {newPermission,waChoice} from './wa-permissions.mjs';
 import {appointment,catalogAmount} from './orders.mjs';
 import {COUPONS} from '../app/catalogo/opcoes';
 const amount=(x,max=100000000)=>{
@@ -41,18 +42,21 @@ export function websiteOrder(b,code,now=Date.now()){
  Math.abs(amount(p.pixDiscountCents)-pix)>1||Math.abs(productsCents-discount-pix+deliveryCents-total)>1||Math.abs(deposit-total*.6)>1)fail('Atualize o carrinho e confira os valores.');
  const summary={productsCents,couponCode,couponDiscountCents:p.couponDiscountCents,pixDiscountCents:p.pixDiscountCents,deliveryCents,totalCents:total,depositCents:deposit,balanceCents:total-deposit,balancePaymentMethod:field(p.balancePaymentMethod,40)};
  const personalization=Object.fromEntries(['phrase','age','decoration','colors','wrappers'].map(k=>[k,field(b.personalization?.[k],1200)]));
- const details={items,personalization,paymentMethod,summary,...(b.waUpdates===true?{waUpdates:true}:{})};
+ const choice=waChoice(b);
+ const details={items,personalization,paymentMethod,summary,...(b.waUpdates===true?{waUpdates:true}:{}),
+   ...(b.waChoice!=null?{waChoice:choice}:{})};
  const fingerprint=digest(JSON.stringify([code,name,phone,at,service,address,details]));
  const review=[checkCatalog?'Conferir preços e opções com o catálogo':'Conferir itens e personalização',service==='Entrega'?'Validar endereço e frete':'','Conferir agenda e recebimento'].filter(Boolean).join(' · ');
- return {code,name,phone,at,service,address,total,deposit,review,details,fingerprint};
+ return {code,name,phone,at,service,address,total,deposit,review,details,fingerprint,choice};
 }
 export async function recordWebsite(sql,o){
  const {code,name,phone,at,service,address,total,deposit,review,details,fingerprint}=o;
  const customerId=await captureProfile(sql,{name,phone,address,actor:'site'});
+ const permission=await newPermission(sql,{id:customerId,phone},o.choice,'site',Date.now());
+ const stored={...details,waUpdates:undefined,...permission,customerId,fingerprint};
  const rows=await sql(`INSERT INTO orders(code,source,name,phone,event_at,service,address,details,total,deposit,review,stage,actor)
  SELECT ?,'site',?,?,?,?,?,?,?,?,?,'analise','site' WHERE NOT EXISTS (SELECT 1 FROM legacy_archive WHERE code=?)
- ON CONFLICT(code) DO NOTHING RETURNING code`,code,name,phone,at,service,address,JSON.stringify({...details,customerId,fingerprint,
-   ...(details.waUpdates?{waConsentAt:Date.now(),waConsentBy:'site'}:{})}),total,deposit,review,code);
+ ON CONFLICT(code) DO NOTHING RETURNING code`,code,name,phone,at,service,address,JSON.stringify(stored),total,deposit,review,code);
  if(!rows.length){
   const [old]=await sql("SELECT json_extract(details,'$.fingerprint') AS hash FROM orders WHERE code=? AND source='site'",code);
   if(old?.hash!==fingerprint)fail('Código já utilizado. Atualize o carrinho antes de enviar.',409);

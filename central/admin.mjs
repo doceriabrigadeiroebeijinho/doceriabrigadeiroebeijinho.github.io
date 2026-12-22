@@ -11,6 +11,7 @@ import {migrationAction} from './migration.mjs';
 import {calendarAction} from './calendar-sync.mjs';
 import {period} from './planner.mjs';
 import {requireInvitation} from './auth.mjs';
+import {ensurePermissions,newPermission,setPreference,showPermissionState,waChoice} from './wa-permissions.mjs';
 
 const adminOnly=user=>{if(user?.role!=='admin')fail('Acesso exclusivo da administração.',403);};
 const clean=(v,max,required=false)=>{
@@ -38,14 +39,16 @@ function clientData(b){
 
 export async function adminOverview(sql,user){
   adminOnly(user);
+  await ensurePermissions(sql);
   const [customers,totals,ledger,accounts]=await Promise.all([
-    sql("SELECT c.*, (SELECT COUNT(*) FROM orders o WHERE json_extract(o.details,'$.customerId')=c.id) AS order_count FROM customer_profiles c ORDER BY c.name COLLATE NOCASE,c.id LIMIT 500"),
+    sql("SELECT c.*,p.consent_at AS waSavedAt, (SELECT COUNT(*) FROM orders o WHERE json_extract(o.details,'$.customerId')=c.id) AS order_count FROM customer_profiles c LEFT JOIN wa_customer_permissions p ON p.customer_id=c.id AND p.revoked_at IS NULL ORDER BY c.name COLLATE NOCASE,c.id LIMIT 500"),
     sql("SELECT COUNT(*) AS count, COALESCE(SUM(total),0) AS total, COALESCE(SUM(paid),0) AS received, COALESCE(SUM(total-paid),0) AS balance, COALESCE(SUM(CASE WHEN deposit>paid THEN deposit-paid ELSE 0 END),0) AS deposit_due FROM orders WHERE stage!='cancelado'"),
     sql(`WITH movements AS (SELECT code,version,actor,note,created_at,paid,
       paid-LAG(paid,1,0) OVER(PARTITION BY code ORDER BY version) AS delta FROM history)
       SELECT * FROM movements WHERE delta!=0 ORDER BY created_at DESC,code,version DESC LIMIT 100`),
     sql("SELECT p.uid,p.email,p.role,(SELECT COUNT(*) FROM orders o WHERE o.uid=p.uid) AS customer_orders,(SELECT COUNT(*) FROM orders o WHERE o.driver=p.uid AND o.stage NOT IN ('concluido','cancelado')) AS active_deliveries FROM people p WHERE p.role IN ('cliente','entregador') ORDER BY p.email LIMIT 500")
   ]);
+  await showPermissionState(sql,customers).catch(()=>{});
   return {customers,totals:totals[0],ledger,accounts:accounts.filter(a=>a.uid!==LOCAL_COURIER_UID),courier:await localCourier(sql),courierDefaults:courierDefaults()};
 }
 
@@ -82,17 +85,22 @@ export async function adminAction(sql,user,b,now=Date.now(),quoteProvider=null){
   }
   if(b.action==='clienteSalvar'){
     const values=clientData(b);
+    if(b.waPreference==='grant'&&(!b.waConfirmedPhone||phoneNumber(b.waConfirmedPhone)!==values[1]))
+      fail('Confirme o WhatsApp autorizado pelo cliente.');
+    if(['grant','revoke'].includes(b.waPreference))await ensurePermissions(sql);
     const duplicate=await sql('SELECT id FROM customer_profiles WHERE phone=? AND name=? COLLATE NOCASE AND id!=?',values[1],values[0],b.id||'');
     if(duplicate.length)fail('Cliente já cadastrado. Selecione o registro existente.',409);
     if(b.id){
       if(!Number.isSafeInteger(b.version))fail('Atualize o cadastro.',409);
       const rows=await sql('UPDATE customer_profiles SET name=?,phone=?,email=?,address=?,birthday=?,note=?,actor=?,version=version+1,updated_at=unixepoch() WHERE id=? AND version=? RETURNING id',...values,user.uid,b.id,b.version);
       if(!rows.length)fail('Cadastro alterado. Atualize a lista.',409);
+      await setPreference(sql,b.id,values[1],b.version+1,b.waPreference,now);
       return {id:rows[0].id};
     }
     const id=randomUUID();
     const rows=await sql('INSERT INTO customer_profiles(id,name,phone,email,address,birthday,note,actor) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING RETURNING id',id,...values,user.uid);
     if(!rows.length)fail('Cliente já cadastrado. Atualize a lista.',409);
+    await setPreference(sql,id,values[1],0,b.waPreference,now);
     return {id};
   }
 
@@ -134,13 +142,16 @@ export async function adminAction(sql,user,b,now=Date.now(),quoteProvider=null){
     if(!['Pix','Cartão','Dinheiro','Outro','Não definido'].includes(method))fail('Forma de pagamento inválida.');
     const review=[urgent?'Menos de 72 h — autorizar exceção':'',b.service==='Entrega'?'Conferir endereço e frete':'','Conferir agenda, personalização e preço manual'].filter(Boolean).join(' • ');
     const prior=old?JSON.parse(old.details):{};
-    // Permission belongs to this order and recipient. Never inherit it from the profile.
+    // A saved permission is copied only on creation. Editing cannot upgrade old consent.
     const same=edit && old.phone===customer.phone && prior.customerId===customerId;
-    const keep=same && prior.waUpdates===true && b.waUpdates!==false;
-    const authorize=b.waUpdates===true && b.waConfirmedPhone===customer.phone;
-    const permission=keep ? {} : authorize
-      ? {waUpdates:true,waConsentAt:now,waConsentBy:'equipe'}
-      : {waUpdates:undefined,waConsentAt:undefined,waConsentBy:undefined};
+    const choice=waChoice(b);
+    const explicit=['once','profile'].includes(choice)&&b.waConfirmedPhone===customer.phone;
+    if(!explicit&&['once','profile'].includes(choice)&&!edit)fail('O telefone mudou. Confira a autorização do cliente.',409);
+    const keep=same&&(b.waChoice==='keep'||(b.waChoice==null&&b.waUpdates!==false));
+    const clear={waUpdates:undefined,waConsentAt:undefined,waConsentBy:undefined,waChoice:undefined,waGrant:undefined};
+    const permission=edit
+      ? keep?{}:explicit?{...clear,...await newPermission(sql,customer,'once','equipe',now)}:clear
+      : {...(b.waChoice!=null?{waChoice:choice}:{}),...await newPermission(sql,customer,choice,'equipe',now)};
     const details=JSON.stringify({...prior,...permission,...(!edit&&live()?{googleManual:1}:{}),customerId,items,paymentMethod:method,
       personalization:{...prior.personalization,manual:clean(b.personalization,1000)},summary:{productsCents,deliveryCents,couponDiscountCents:discount,pixDiscountCents:0,
       totalCents:total,depositCents:deposit,balanceCents:total-deposit},manualPricing:true});
@@ -163,7 +174,9 @@ export async function adminAction(sql,user,b,now=Date.now(),quoteProvider=null){
       code,customer.name,customer.phone,at,b.service,address,details,total,deposit,review,user.uid,'Cadastro manual: '+reason);
     if(!result.length){
       const [existing]=await sql('SELECT * FROM orders WHERE code=?',code);
-      if(!existing||existing.details!==details||existing.event_at!==at||existing.address!==address||existing.service!==b.service||existing.name!==customer.name||existing.phone!==customer.phone)fail('Solicitação já utilizada para outro pedido. Atualize a lista.',409);
+      // Comparing a retry must not depend on the current profile or a new timestamp.
+      const stable=value=>JSON.stringify(JSON.parse(value),(k,v)=>['waConsentAt','waConsentBy','waGrant','waUpdates'].includes(k)?undefined:v);
+      if(!existing||stable(existing.details)!==stable(details)||existing.event_at!==at||existing.address!==address||existing.service!==b.service||existing.name!==customer.name||existing.phone!==customer.phone)fail('Solicitação já utilizada para outro pedido. Atualize a lista.',409);
     }
     return {code};
   }

@@ -2,6 +2,7 @@ import {enabled,fail,query,list,change} from '../../../central/store.mjs';
 import {auth,current,sameSite} from '../../../central/auth.mjs';
 import {autoCalendarAfterMutation} from '../../../central/calendar-sync.mjs';
 import {syncManualGoogle} from '../../../central/manual-google.mjs';
+import {showPermissionState} from '../../../central/wa-permissions.mjs';
 import {notifyOrder,noticeSummary,testWhatsApp} from '../../../central/order-whatsapp.mjs';
 
 export const dynamic='force-dynamic';
@@ -37,6 +38,7 @@ async function handle(req: Request){
     }
     const person=await current(req);
     const [data,notices]=await Promise.all([list(query,person),noticeSummary(query,person)]);
+    if(person.role==='admin')await showPermissionState(query,data.orders,true).catch(()=>{});
     return Response.json({person,...data,...notices},{headers});
   }catch(e){
     const err=e as Error & {status?:number};

@@ -60,7 +60,7 @@ function Card({o,role,drivers,run,demo,busy,notice}){
     <small>{o.code}{o.name&&role!=='cliente'?' · '+o.service:''}</small>
     {admin&&<p><b>Origem:</b> {sourceLabel(o.source)}</p>}
     {admin&&!demo&&['manual','site'].includes(o.source)&&<div>
-      <p><b>WhatsApp</b> · {details.waUpdates===true?'Avisos autorizados':'Sem autorização para avisos automáticos'}</p>
+      <p><b>WhatsApp</b> · {o.waPaused?'Avisos pausados pelo cliente':o.waRevoked?'Autorização do cadastro cancelada':details.waGrant?'Autorização do cadastro':details.waUpdates===true?'Autorizado só para este pedido':'Sem autorização para avisos automáticos'}</p>
       {notice&&<p role="status">Último aviso · {notice.description} · {new Date(notice.at*1000).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</p>}
     </div>}
     {admin&&!demo&&<p><a href={'/api/central/comanda?code='+encodeURIComponent(o.code)} target="_blank" rel="noopener noreferrer">Abrir comanda</a></p>}

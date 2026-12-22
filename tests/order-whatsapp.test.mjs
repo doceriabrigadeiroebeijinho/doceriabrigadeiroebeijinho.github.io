@@ -5,11 +5,12 @@ import {registerHooks} from 'node:module';
 import {createHmac} from 'node:crypto';
 import {install} from '../central/bootstrap.mjs';
 import {change,recordInbound} from '../central/store.mjs';
+import {showPermissionState} from '../central/wa-permissions.mjs';
 import {notifyOrder,testWhatsApp,noticeSummary,saveDeliveryStatuses} from '../central/order-whatsapp.mjs';
 import {POST} from '../app/api/whatsapp/webhook/route.ts';
 const h=registerHooks({resolve(n,c,next){return next(n.startsWith('../app/catalogo/')||n==='../app/natal/deadline'?n+'.ts':n,c)}});
 const {websiteOrder,recordWebsite}=await import('../central/website.mjs');
-const {adminAction}=await import('../central/admin.mjs');
+const {adminAction,adminOverview}=await import('../central/admin.mjs');
 h.deregister();
 const admin={uid:'a',role:'admin'},driver={uid:'d',role:'entregador'};
 const phone='5531990000000',legacyPhone='553190000000',code='BB-123456';
@@ -32,16 +33,17 @@ async function receipt(from=phone,age=10,body='Oi',type='text'){
  const message={id:'msg'+(++seq),from,type,text:{body},timestamp:String(Math.floor(Date.now()/1000)-age)};
  await recordInbound(sql,[message,message],secret);
 }
-async function website(delivery=false,waUpdates=true){
+async function website(delivery=false,waUpdates=true,override={},orderCode=code,expectNew=true){
  const b={name:'Teste',phone,waUpdates,eventDate:'2035-01-15',eventTime:'10:00',service:delivery?'Entrega':'Retirada',
  address:delivery?'Rua fictícia, 1':'',items:[{name:'Brigadeiro',quantity:100,totalCents:16490}],paymentMethod:'Cartão',
  summary:{deliveryCents:delivery?1000:0,productsCents:16490,pixDiscountCents:0,couponDiscountCents:0,
  totalCents:delivery?17490:16490,depositCents:delivery?10494:9894},totalCents:delivery?17490:16490};
- const order=websiteOrder(b,code,now);
- assert.equal(await recordWebsite(sql,order),true);
+ const before=calls.length;
+ const order=websiteOrder({...b,...override},orderCode,now);
+ assert.equal(await recordWebsite(sql,order),expectNew);
  assert.equal(await recordWebsite(sql,order),false);
- assert.equal(calls.length,0);
- return code;
+ assert.equal(calls.length,before);
+ return orderCode;
 }
 const current=async id=>(await sql('SELECT * FROM orders WHERE code=?',id))[0];
 async function step(action,id=code,amount,send=fake){
@@ -237,12 +239,136 @@ test('rotas reais da Central exigem autenticação, salvam primeiro e usam os da
  assert.equal(result.waReady,true);assert.match(result.waLatest[code].description,/Pronto para retirada.*aceito/);
  assert.equal(result.orders[0].paid,16490);
 });
-test('carrinho oferece início de conversa só após aceite e o link não contém valor ou telefone do cliente',async()=>{
+test('o carrinho não concede autorização por padrão nem expõe dados do cliente no link',async()=>{
  const {readFileSync}=await import('node:fs');
  const page=readFileSync(new URL('../app/page.tsx',import.meta.url),'utf8');
- assert.match(page,/\[waUpdates, setWaUpdates\] = useState\(false\)/);
- assert.match(page,/phone: customer\.phone\.trim\(\), waUpdates,/);
- const success=page.split('{lastSubmittedOrder.waUpdates && (')[1].split('{lastSubmittedOrder.paymentMethod')[0];
+ assert.match(page,/\[waChoice, setWaChoice\] = useState\("auto"\)/);
+ assert.match(page,/phone: customer\.phone\.trim\(\), waUpdates, waChoice,/);
+ const success=page.split('{(lastSubmittedOrder.waUpdates ||')[1].split('{lastSubmittedOrder.paymentMethod')[0];
  assert.match(success,/wa\.me/);assert.match(success,/lastSubmittedOrder\.orderCode/);
  assert.doesNotMatch(success,/lastSubmittedOrder\.(name|phone|total|address|balance)/);
+});
+
+const siteNext=(id,choice='auto',more={})=>website(false,['once','profile'].includes(choice),{waChoice:choice,...more},'BB-'+id);
+const detailsOf=async id=>JSON.parse((await current(id)).details);
+async function manualNext(customerId,number,choice='auto',extra={}){
+ const input={action:'pedidoCriar',requestId:'f0000000-0000-4000-8000-'+String(number).padStart(12,'0'),
+   customerId,eventDate:'2035-01-15',eventTime:'15:00',service:'Retirada',items:[{name:'Bolo',quantity:2,unitCents:5000}],
+   paymentMethod:'Pix',reason:'Teste',waChoice:choice,waUpdates:['once','profile'].includes(choice),waConfirmedPhone:phone,...extra};
+ const {code:id}=await adminAction(sql,admin,input,now);
+ assert.equal((await adminAction(sql,admin,input,now+1000)).code,id);
+ return id;
+}
+test('uma autorização pelo site habilita o próximo pedido manual e outro pelo site',async()=>{
+ const first=await siteNext(100000,'profile'),d=await detailsOf(first);
+ assert.ok(d.waGrant);assert.equal(d.waConsentBy,'site');
+ const [c]=(await adminOverview(sql,admin)).customers;
+ assert.equal(c.waSavedAt,d.waConsentAt);
+ const m=await manualNext(c.id,1),s=await siteNext(100001,'auto',{name:'teste',phone:'(31) 99000-0000'});
+ for(const id of [m,s]){
+  const p=await detailsOf(id);assert.equal(p.waGrant,d.waGrant);assert.equal(p.waConsentBy,'cadastro');
+ }
+ assert.equal((await sql('SELECT COUNT(*) AS n FROM wa_customer_permissions'))[0].n,1);
+ assert.equal(calls.length,0);
+ await receipt();for(const id of [first,m,s]){await step('aprovar',id);await step('entrada',id)}
+ assert.equal(calls.length,3);
+});
+test('autorização no pedido manual vale no site, sem herdar para outra identidade',async()=>{
+ const {id}=await adminAction(sql,admin,{action:'clienteSalvar',name:'Teste',phone},now);
+ const manual=await manualNext(id,1,'profile'),site=await siteNext(100002);
+ assert.equal((await detailsOf(manual)).waConsentBy,'equipe');
+ assert.equal((await detailsOf(site)).waConsentBy,'cadastro');
+ for(const other of [await siteNext(100003,'auto',{name:'Outra pessoa'}),await siteNext(100004,'auto',{phone:'5531988888888'})])
+   assert.equal((await detailsOf(other)).waUpdates,undefined);
+});
+test('aceites individuais antigos ou novos não passam ao cadastro',async()=>{
+ await website(false,true);
+ const {customerId}=await detailsOf(code);
+ const individual=await siteNext(100005,'once');
+ assert.equal((await detailsOf(individual)).waUpdates,true);
+ for(const id of [await siteNext(100006),await manualNext(customerId,2)])
+  assert.equal((await detailsOf(id)).waUpdates,undefined);
+ await receipt();await step('aprovar');await step('entrada');
+ assert.equal(calls.length,1);
+});
+test('cancelar no cadastro interrompe pedidos vinculados e novo aceite não reativa os antigos',async()=>{
+ const data={action:'clienteSalvar',name:'Teste',phone,waPreference:'grant',waConfirmedPhone:phone};
+ const {id}=await adminAction(sql,admin,data,now);
+ const old=await manualNext(id,1);
+ assert.ok((await detailsOf(old)).waGrant);
+ await adminAction(sql,admin,{...data,id,version:0,waPreference:'revoke'},now);
+ const [c]=(await adminOverview(sql,admin)).customers;assert.equal(c.waSavedAt,null);
+ const off=await siteNext(100007);assert.equal((await detailsOf(off)).waUpdates,undefined);
+ await receipt();await step('aprovar',old);await step('entrada',old);
+ assert.equal(calls.length,0);
+ const fresh=await siteNext(100008,'profile');
+ await step('pronto',old);assert.equal(calls.length,0);
+ await step('aprovar',fresh);await step('entrada',fresh);assert.equal(calls.length,1);
+});
+test('mudar e restaurar telefone não reaproveita o consentimento',async()=>{
+ const data={action:'clienteSalvar',name:'Teste',phone};
+ const {id}=await adminAction(sql,admin,{...data,waPreference:'grant',waConfirmedPhone:phone},now);
+ const order=await manualNext(id,3);
+ await adminAction(sql,admin,{...data,id,version:0,phone:'5531988888888'},now);
+ await adminAction(sql,admin,{...data,id,version:1},now);
+ assert.equal((await detailsOf(await manualNext(id,4))).waUpdates,undefined);
+ await receipt();await step('aprovar',order);await step('entrada',order);
+ assert.equal(calls.length,0);
+});
+test('decisão só para uma compra preserva a preferência, SAIR prevalece e janela continua obrigatória',async()=>{
+ const orig=await siteNext(100010,'profile');
+ const {customerId}=await detailsOf(orig);
+ const noWindow=await manualNext(customerId,1);
+ await step('aprovar',noWindow);await step('entrada',noWindow);assert.equal(calls.length,0);
+ await receipt();
+ for(const id of [await siteNext(100011,'off'),await manualNext(customerId,2,'off')]){
+   assert.equal((await detailsOf(id)).waUpdates,undefined);
+   await step('aprovar',id);await step('entrada',id);
+ }
+ assert.equal(calls.length,0);
+ const ok=await siteNext(100012);await step('aprovar',ok);await step('entrada',ok);assert.equal(calls.length,1);
+ await receipt(legacyPhone,2,'SAIR');await step('pronto',ok);
+ const blocked=await siteNext(100013);await step('aprovar',blocked);await step('entrada',blocked);
+ assert.equal(calls.length,1);assert.match((await noticeSummary(sql,admin)).waLatest[blocked].description,/pausados/);
+});
+test('nem reenvio antigo, nem colisão de código concedem permissão',async()=>{
+ const first=await siteNext(100014,'profile'),{customerId}=await detailsOf(first);
+ await adminAction(sql,admin,{action:'clienteSalvar',name:'Teste',phone,id:customerId,version:0,waPreference:'revoke'},now);
+ await website(false,true,{waChoice:'profile'},first,false);
+ await assert.rejects(siteNext(100014,'profile',{name:'Pessoa B'}),e=>e.status===409);
+ assert.equal((await sql('SELECT * FROM wa_customer_permissions WHERE revoked_at IS NULL')).length,0);
+});
+test('o painel respeita a pausa pelos dois formatos de telefone, sem mostrar a chave interna',async()=>{
+ const id=await siteNext(100020,'profile');
+ await receipt(legacyPhone,20,'SAIR');
+ const {customers:[profile]}=await adminOverview(sql,admin);
+ assert.equal(profile.waPaused,true);
+ const row=await current(id);
+ await showPermissionState(sql,[row],true);assert.equal(row.waPaused,true);
+ assert.equal(row.waRevoked,undefined);assert.equal(row.contact,undefined);
+ await receipt(phone,10,'ATIVAR AVISOS');
+ assert.equal((await adminOverview(sql,admin)).customers[0].waPaused,undefined);
+ await adminAction(sql,admin,{action:'clienteSalvar',id:profile.id,phone,name:'Teste',version:0,waPreference:'revoke'},now);
+ const updated=await current(id);
+ await showPermissionState(sql,[updated],true);assert.equal(updated.waRevoked,true);
+});
+test('editar pedido já salvo não converte permissão individual em permanente',async()=>{
+ const id=await siteNext(100021,'once');
+ const before=await detailsOf(id);
+ const edit={action:'pedidoEditar',code:id,version:0,customerId:before.customerId,
+   eventDate:'2035-01-15',eventTime:'15:00',service:'Retirada',items:[{name:'Bolo',quantity:2,unitCents:5000}],
+   paymentMethod:'Pix',reason:'Teste',waChoice:'keep',waUpdates:false};
+ await adminAction(sql,admin,edit,now);
+ const after=await detailsOf(id);
+ assert.equal(after.waConsentAt,before.waConsentAt);
+ assert.equal(after.waGrant,undefined);assert.equal(after.waUpdates,true);
+ assert.equal((await detailsOf(await manualNext(before.customerId,31))).waUpdates,undefined);
+});
+test('sem confirmação do telefone ou sem papel administrativo não se salva uma autorização',async()=>{
+ const input={action:'clienteSalvar',name:'Teste',phone,waPreference:'grant'};
+ await assert.rejects(adminAction(sql,driver,{...input,waConfirmedPhone:phone},now),e=>e.status===403);
+ await assert.rejects(adminAction(sql,admin,input,now),e=>e.status===400);
+ const first=await siteNext(100022,'profile',{waUpdates:false});
+ assert.equal((await detailsOf(first)).waUpdates,undefined);
+ assert.equal((await detailsOf(await siteNext(100023))).waUpdates,undefined);
 });

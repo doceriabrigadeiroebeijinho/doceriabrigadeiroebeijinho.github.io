@@ -418,7 +418,8 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
   const [quotedFee, setDeliveryFee] = useState(0);
   const submission=useRef({key:'',code:''});
   const [orderSubmitting, setOrderSubmitting] = useState(false);
-  const [waUpdates, setWaUpdates] = useState(false);
+  const [waChoice, setWaChoice] = useState("auto");
+  const waUpdates = waChoice === "profile" || waChoice === "once";
   const [orderSuccessOpen, setOrderSuccessOpen] = useState(false);
   const [lastSubmittedOrder, setLastSubmittedOrder] = useState<any>(null);
   const [customerPortalOpen, setCustomerPortalOpen] = useState(false);
@@ -1350,7 +1351,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          orderCode, name: customer.name.trim(), phone: customer.phone.trim(), waUpdates,
+          orderCode, name: customer.name.trim(), phone: customer.phone.trim(), waUpdates, waChoice,
           eventDate: details.eventDate, eventTime: details.eventTime, service: delivery.service,
           address: delivery.service === "Entrega" ? formattedAddress : ORIGIN,
           items: cart.map((item) => ({ id:item.id, name: item.name, variant: item.variant, type: item.type, quantity: item.qty, totalCents: Math.round(cartItemTotal(item) * 100) })),
@@ -1376,7 +1377,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
       submission.current={key:'',code:''};
       setLastSubmittedOrder({
         orderCode: submittedOrderCode,
-        waUpdates,
+        waUpdates, waChoice,
         name: customer.name.trim(),
         phone: customer.phone.trim(),
         eventDate: details.eventDate,
@@ -1414,7 +1415,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
         status: "Solicitação recebida — aguardando confirmação da data e da entrada",
       });
       setOrderSuccessOpen(true);
-      setWaUpdates(false);
+      setWaChoice("auto");
       setOrderOpen(false);
     } catch (error) {
       setToast(error instanceof Error ? error.message : "Não foi possível registrar o pedido. Tente novamente.");
@@ -2716,9 +2717,11 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                       <input
                         type="text"
                         value={customer.name}
-                        onChange={(event) =>
-                          setCustomer((current) => ({ ...current, name: event.target.value }))
-                        }
+                        onChange={(event) => {
+                          const name = event.target.value;
+                          setWaChoice("auto");
+                          setCustomer((current) => ({ ...current, name }));
+                        }}
                         placeholder="Como podemos chamar você?"
                       />
                     </label>
@@ -2729,16 +2732,21 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                         value={customer.phone}
                         onChange={(event) => {
                           const phone = event.target.value;
-                          setWaUpdates(false);
+                          setWaChoice("auto");
                           setCustomer((current) => ({ ...current, phone }));
                         }}
                         placeholder="(31) 99999-9999"
                       />
                     </label>
-                    <label className="full-field" style={{display:"flex",flexDirection:"row",gap:10,alignItems:"flex-start",fontWeight:400}}>
-                      <input type="checkbox" checked={waUpdates} onChange={event => setWaUpdates(event.target.checked)}
-                        style={{width:18,height:18,minHeight:18,marginTop:2,flexShrink:0,accentColor:"#703c32"}} />
-                      <span>Quero receber pelo WhatsApp da Brigadeiro &amp; Beijinho avisos de confirmação, pagamento e retirada ou entrega deste pedido. É opcional. Para parar, responda SAIR.</span>
+                    <label className="full-field">
+                      Avisos pelo WhatsApp (opcional)
+                      <select value={waChoice} onChange={event => setWaChoice(event.target.value)} aria-describedby="wa-help">
+                        <option value="auto">Usar preferência salva, se houver</option>
+                        <option value="profile">Autorizar este e os próximos pedidos</option>
+                        <option value="once">Autorizar só este pedido</option>
+                        <option value="off">Não receber neste pedido</option>
+                      </select>
+                      <small id="wa-help" style={{fontWeight:400,lineHeight:1.45}}>A Brigadeiro &amp; Beijinho envia apenas avisos de confirmação, pagamento, retirada e entrega. Se já autorizou os próximos pedidos, não precisa escolher de novo. Para parar, responda SAIR.</small>
                     </label>
                   </div>
                   <div className="service-selector">
@@ -3194,10 +3202,10 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
               <div><span>Entrada prevista (60%)</span><strong>{formatMoney(lastSubmittedOrder.deposit)}</strong></div>
               {lastSubmittedOrder.balance > 0 && <div><span>Restante (40%)</span><strong>{formatMoney(lastSubmittedOrder.balance)}</strong></div>}
             </div>
-            {lastSubmittedOrder.waUpdates && (
+            {(lastSubmittedOrder.waUpdates || lastSubmittedOrder.waChoice === "auto") && (
               <div className="payment-notice-info">
                 <strong>Avisos pelo WhatsApp</strong>
-                <p>Para receber os próximos avisos, envie uma mensagem pelo número cadastrado. Os avisos ficam disponíveis por até 24 horas após cada mensagem sua.</p>
+                <p>Se você autorizou os avisos, envie uma mensagem pelo número cadastrado para recebê-los por até 24 horas após cada mensagem sua.</p>
                 <a href={`https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(
                   'Olá! Já enviei minha solicitação ' + lastSubmittedOrder.orderCode + ' pelo site e quero acompanhar o pedido por aqui.'
                 )}`} target="_blank" rel="noreferrer" style={{fontWeight:700,textDecoration:"underline"}}>
