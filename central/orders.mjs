@@ -4,6 +4,7 @@ import {captureProfile} from './intake-profile.mjs';
 import {isCalendarBlocked} from './calendar-sync.mjs';
 import {ordersClosed} from '../app/natal/deadline';
 import {natalPrice} from './natal-prices.mjs';
+import {anoNovoPrice} from './ano-novo.mjs';
 import {sweetGroups,cakeSizeCatalog,cakeMassPrice,gifts} from '../app/catalogo/dados';
 import {COUPONS,wrapperOptions,cakeDecorationOptions} from '../app/catalogo/opcoes';
 
@@ -28,6 +29,9 @@ export function catalogAmount(item) {
   if(type==='gift'&&id==='natal-'+name.replace(/^Natal · /,'')&&name.startsWith('Natal · ')){
     price=natalPrice(name.slice(8),v);
     if(price===null)fail('Produto ou opção de Natal inválida.');
+  } else if(type==='dessert'&&id.startsWith('ano-novo-')){
+    price=anoNovoPrice(id,name,v);
+    if(price===null)fail('Sobremesa ou opção de Ano Novo inválida.');
   } else if(group){
     const wrapper=wrapperOptions.find(w=>v===group.name+' · Forminha '+w.value);
     if(q%25 || !wrapper) fail('Confira as forminhas e quantidades.');

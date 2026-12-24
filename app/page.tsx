@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ordersClosed, ORDERS_CLOSED_MESSAGE } from "./natal/deadline";
 import { allowedOrderTime, localDateBH, NOTICE_MESSAGE } from "./catalogo/prazo";
 import StorefrontIcon from "./components/StorefrontIcon";
+import AnoNovoCollection from "./ano-novo/Collection";
 import { cakeTiers, cakeSizeCatalog, cakeMassPrice, classicFillings, specialFillings, gourmetFillings, sweetGroups, gifts } from "./catalogo/dados";
 import type { CakeTier, SweetGroup, CakeSizeId, CakeFillingType } from "./catalogo/dados";
 
@@ -119,7 +120,7 @@ const wrapperOptions = [
   { label: "Acetato + R$ 2,00", value: "Acetato", fee: 2 },
 ];
 
-type CartType = "cake" | "sweet" | "bonbon" | "gift";
+type CartType = "cake" | "sweet" | "bonbon" | "gift" | "dessert";
 
 type CartItem = {
   key: string;
@@ -301,15 +302,16 @@ const sweetsCatalogGallery = [
 // Fotografias reais para a vitrine visual. Não representam um tamanho ou preço específico.
 const homeCategories = [
   { id: "cardapio", title: "Bolos", description: "Escolha o tamanho, a massa e o recheio do seu bolo.", photo: "o-poderoso-samuel.webp", alt: "Bolo azul O Poderoso Samuel, de 10 meses", headline: "Bolos para celebrar.", href: "/bolos", action: "Ver tamanhos e preços" },
+  { id: "ano-novo-destaque", title: "Especial de Réveillon", description: "Escolha as sobremesas para a ceia.", photo: "natal/bombom-de-uva.webp", alt: "Bombom de Uva na travessa", headline: "Sobremesas de Ano Novo.", href: "/ano-novo", action: "Ver coleção de Ano Novo" },
   { id: "doces-destaque", title: "Doces e Bombons", description: "Monte a sua seleção, dos brigadeiros clássicos aos bombons.", photo: "doces-reais/vitrine-02.jpg", alt: "Docinhos da casa", headline: "Doces para compartilhar.", href: "/docinhos", action: "Ver sabores e preços" },
   { id: "presentes-destaque", title: "Presentes e kits", description: "Bentôs, cupcakes e caixas de doces para presentear.", photo: "bolo-na-sanduicheira.webp", alt: "Bolo na sanduicheira com família de super-heróis e corações", headline: "Um presente doce.", href: "/presentes", action: "Ver opções e valores" },
 ];
 
 
-export default function Home({ category, selectedProduct }: { category?: "bolos" | "docinhos" | "presentes" | "combos"; selectedProduct?:string } = {}) {
+export default function Home({ category, selectedProduct }: { category?: "bolos" | "docinhos" | "presentes" | "combos" | "ano-novo"; selectedProduct?:string } = {}) {
   const focusedCake = category === "bolos" && selectedProduct ? cakeSizeCatalog.find(b=>b.id===selectedProduct) : undefined;
   const showroom = Boolean(category);
-  const starterTab = category === "bolos" ? "cakes" : category === "docinhos" ? "sweets" : category ? "gifts" : "choose";
+  const starterTab = category === "ano-novo" ? "choose" : category === "bolos" ? "cakes" : category === "docinhos" ? "sweets" : category ? "gifts" : "choose";
   const [catalogTab, setCatalogTab] = useState<
     "choose" | "all" | "cakes" | "sweets" | "gifts"
   >(starterTab);
@@ -1476,6 +1478,7 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
         <nav className="boutique-nav" aria-label="Navegação principal">
           <a href="/#como-pedir">Como pedir</a>
           <a href="/#cardapio">Cardápio</a>
+          <a href="/ano-novo" className="natal-link">Ano Novo</a>
           <a href="/bolos">Bolos</a>
           <a href="/docinhos">Doces e Bombons</a>
           <a href="/presentes">Presentes</a>
@@ -1501,10 +1504,11 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
         <h2>Como pedir</h2>
         <p>Escolha seu produto, personalize e envie sua solicitação. Confirmamos a disponibilidade pelo WhatsApp.</p>
       </section>}
-      {showroom && <section className="storefront-heading boutique-category-heading">
+      {category === "ano-novo" && <AnoNovoCollection add={addItem} ready={cartReady} />}
+      {showroom && category !== "ano-novo" && <section className="storefront-heading boutique-category-heading">
         <h1>{category === "bolos" ? (focusedCake ? focusedCake.name : "Bolos") : category === "docinhos" ? "Doces e bombons" : category === "combos" ? "Combos e kits" : "Presentes"}</h1>
       </section>}
-      {showroom && <section className="catalog-section" id="catalogo-produtos">
+      {showroom && category !== "ano-novo" && <section className="catalog-section" id="catalogo-produtos">
         <div className="section-heading">
           <span className="section-kicker">Feito com carinho para suas comemorações</span>
           <h2>{focusedCake ? "Escolha massa, recheio e decoração" : showroom ? (category === "bolos" ? "Escolha seu bolo" : category === "docinhos" ? "Escolha seus docinhos" : category === "combos" ? "Monte seu kit" : "Escolha um presente") : "Outros produtos"}</h2>
@@ -2563,6 +2567,8 @@ export default function Home({ category, selectedProduct }: { category?: "bolos"
                                 ? "Bolo"
                                 : item.type === "gift"
                                   ? "Presente"
+                                  : item.type === "dessert"
+                                    ? "Sobremesa"
                                   : item.type === "plan"
                                     ? "Pacote"
                                     : "Doces"}

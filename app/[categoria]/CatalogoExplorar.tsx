@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { cakeSizeCatalog, classicFillings, specialFillings, gourmetFillings, sweetGroups, gifts } from "../catalogo/dados";
 import "./catalogo.css";
+import {anoNovoDesserts} from "../../central/ano-novo.mjs";
 import BoutiquePageHeader from "../components/BoutiquePageHeader";
 
 type Result={type:string;name:string;detail:string;url:string;image?:string};
@@ -16,6 +17,7 @@ const isolatedPhotos:Record<string,string>={
  "olho-sogra":"/assets/docinho-olho-sogra.webp"
 };
 const entries:Result[]=[
+ ...anoNovoDesserts.map(d=>({type:"Sobremesas de Ano Novo",name:d.name,detail:`${d.options.map(o=>`${o.label}: ${money(o.price)}`).join(" · ")} · ${d.description}`,url:`/ano-novo?produto=${d.id}#produto-${d.id}`,image:d.image})),
  ...cakeSizeCatalog.map(c=>({type:"Bolos e tamanhos",name:c.name,detail:`${c.subtitle} · A partir de ${money(c.prices.Classico)}`,url:`/bolos/${c.id}`,image:"/assets/cake-classic.webp"})),
  ...([["Clássico",classicFillings],["Especial",specialFillings],["Gourmet",gourmetFillings]] as const).flatMap(([group,names])=>names.map(name=>({type:`Recheio ${group}`,name,detail:"Escolha o recheio e personalize seu bolo",url:`/bolos?recheio=${encodeURIComponent(name)}#cardapio`,image:"/assets/cake-floral.webp"}))),
  ...sweetGroups.flatMap(g=>g.items.map(s=>({type:g.name,name:s.name,detail:`${money(g.hundredPrice)} / 100 unidades · Mínimo 25 por sabor`,url:`/docinhos?produto=${s.id}#produto-${s.id}`,image:isolatedPhotos[s.id]??(g.type==="bonbon"?"/assets/gift-bombons.webp":"/assets/sweets-chocolate.webp")}))),
