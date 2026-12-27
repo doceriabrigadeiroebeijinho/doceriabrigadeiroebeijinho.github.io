@@ -53,9 +53,9 @@ function Card({o,role,drivers,run,demo,busy,notice}){
   const [op,setOp]=useState('');
   const send=(action,extra={})=>run({code:o.code,version:o.version,action,...extra});
   const activeDriver=drivers.find(d=>d.uid===o.driver);
-  const confirm={aprovar:'Conferi a agenda, os itens, o frete e o valor. Autorizo a data, inclusive se faltarem menos de 72 h.',entrada:'Conferi o crédito na conta ou na operadora. O sinal foi recebido.',retirar:'O cliente retirou a encomenda.',entregar:'Entreguei a encomenda ao destinatário.',sair:'Retirei a encomenda e estou saindo para a entrega.'};
+  const confirm={concluir:delivery?'Confirmo que o pedido foi entregue ao destinatário.':'Confirmo que o cliente retirou o pedido.',aprovar:'Conferi a agenda, os itens, o frete e o valor. Autorizo a data, inclusive se faltarem menos de 72 h.',entrada:'Conferi o crédito na conta ou na operadora. O sinal foi recebido.',retirar:'O cliente retirou a encomenda.',entregar:'Entreguei a encomenda ao destinatário.',sair:'Retirei a encomenda e estou saindo para a entrega.'};
   return <article className="bb-card">
-    <div className="bb-head"><strong>{dateLabel(o.event_at)}</strong><span data-stage={o.stage}>{steps[o.stage]}</span></div>
+    <div className="bb-head"><strong>{dateLabel(o.event_at)}</strong><span data-stage={o.stage}>{delivery&&o.stage==='concluido'?'Entregue':steps[o.stage]}</span></div>
     <h2>{role==="cliente"?o.service:o.name||o.service}</h2>
     <small>{o.code}{o.name&&role!=='cliente'?' · '+o.service:''}</small>
     {admin&&<p><b>Origem:</b> {sourceLabel(o.source)}</p>}
@@ -94,7 +94,8 @@ function Card({o,role,drivers,run,demo,busy,notice}){
       {admin&&o.stage==='analise'&&<button onClick={()=>setOp('aprovar')}>Revisar e autorizar</button>}
       {admin&&o.stage==='entrada'&&<button onClick={()=>setOp('entrada')}>Conferir entrada</button>}
       {admin&&o.stage==='confirmado'&&<button disabled={busy} onClick={()=>send('pronto')}>Marcar como pronto</button>}
-      {admin&&o.stage==='pronto'&&!delivery&&<button onClick={()=>setOp('retirar')}>Registrar retirada</button>}
+      {admin&&['analise','entrada','confirmado','pronto','rota','ocorrencia'].includes(o.stage)&&
+        <button type="button" disabled={busy} onClick={()=>setOp('concluir')}>{delivery?'Marcar como entregue':'Concluir retirada'}</button>}
       {admin&&['analise','entrada'].includes(o.stage)&&<button className="soft" onClick={()=>setOp('cancelar')}>Cancelar pedido</button>}
       {courier&&<><button onClick={()=>setOp(o.stage==='pronto'?'sair':'entregar')}>{o.stage==='pronto'?'Iniciar rota':'Confirmar entrega'}</button>
         <button className="soft" onClick={()=>setOp('problema')}>Registrar problema</button></>}
@@ -104,6 +105,9 @@ function Card({o,role,drivers,run,demo,busy,notice}){
       const fields=new FormData(e.currentTarget);
       send(op,{note:fields.get('note')||'',checked:fields.has('checked'),paid:Math.round(Number(fields.get('paid'))*100)});
     }}>
+      {op==='concluir'&&(o.paid<o.deposit?
+        <label>Confirme o total já recebido em reais (mínimo {money(o.deposit)})<input name="paid" type="number" step=".01" min={o.deposit/100} max={o.total/100} required/></label>:
+        <p>O saldo de {money(o.total-o.paid)} será mantido.</p>)}
       {op==='entrada'&&<label>Valor recebido em reais<input name="paid" type="number" step=".01" min={o.deposit/100} max={o.total/100} required defaultValue={o.deposit/100}/></label>}
       {confirm[op]?<label><input name="checked" type="checkbox" required/> {confirm[op]}</label>:<label>Motivo<input required name="note" maxLength={300} pattern=".*\S.*"/></label>}
       <div className="bb-actions"><button disabled={busy}>Confirmar</button><button type="button" className="soft" onClick={()=>setOp('')}>Voltar</button></div>
@@ -142,7 +146,7 @@ export default function Panel(){
     if(busy) return;
     setMessage('');
     if(demo){
-      const stages={aprovar:'entrada',entrada:'confirmado',pronto:'pronto',retirar:'concluido',sair:'rota',entregar:'concluido',problema:'ocorrencia',cancelar:'cancelado'};
+      const stages={concluir:'concluido',aprovar:'entrada',entrada:'confirmado',pronto:'pronto',retirar:'concluido',sair:'rota',entregar:'concluido',problema:'ocorrencia',cancelar:'cancelado'};
       setData({...data,orders:data.orders.map(o=>o.code!==input.code?o:{...o,version:o.version+1,
         stage:stages[input.action]||(o.stage==='ocorrencia'?'pronto':o.stage),driver:input.driver||o.driver,paid:input.paid||o.paid,note:input.note})});
       setMessage('Simulação atualizada. Nenhum aviso foi enviado.');

@@ -65,7 +65,15 @@ export async function change(sql,user,input) {
   if(!row) fail('Pedido indisponível. Atualize a lista.',409);
   let {stage,driver,paid}=row;
   const note=typeof input.note==='string'?input.note.trim().slice(0,300):'';
-  if(admin && action==='aprovar' && stage==='analise' && input.checked===true) {
+  if(admin && action==='concluir' && input.checked===true &&
+    ['analise','entrada','confirmado','pronto','rota','ocorrencia'].includes(stage)) {
+    if(paid<row.deposit){
+      if(!Number.isSafeInteger(input.paid)||input.paid<row.deposit||input.paid>row.total)
+        fail('Confira o valor recebido antes de concluir.');
+      paid=input.paid;
+    }
+    stage='concluido';
+  } else if(admin && action==='aprovar' && stage==='analise' && input.checked===true) {
     if(Date.parse(row.event_at)<=Date.now()) fail('Data vencida.');
     stage='entrada';
   } else if(admin && action==='entrada' && stage==='entrada' && input.checked===true
