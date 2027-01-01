@@ -25,6 +25,7 @@ export function websiteOrder(b,code,now=Date.now()){
   const quantity=amount(i?.quantity,10000),totalCents=amount(i?.totalCents);
   if(!quantity||!totalCents)fail('Confira a quantidade e o preço.');
   const item={id:field(i.id,150),type:field(i.type,80),name:field(i.name,200,true),variant:field(i.variant,1200),quantity,totalCents};
+  if(/^ano-novo-/i.test(item.id)||/^Ano Novo\s*·/i.test(item.name))fail('As encomendas de Ano Novo foram encerradas. Remova os itens do catálogo especial.');
   try{if(Math.round(catalogAmount(item)*100)!==totalCents)checkCatalog=true}catch{checkCatalog=true}
   return item;
  });

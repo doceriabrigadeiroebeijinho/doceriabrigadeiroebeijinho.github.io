@@ -21,14 +21,10 @@ test('cinco sobremesas, mesmos tamanhos e valores do Natal, com validação de c
   assert.equal(anoNovoPrice('ano-novo-banoffee','Ano Novo · Banoffee','G'),null);
   assert.throws(()=>catalogAmount({id:'ano-novo-banoffee',name:'Banoffee',type:'dessert',variant:'P · 850 g',quantity:1}));
 });
-test('encomenda de Ano Novo via site mantém a validação, prazo e o cálculo de 60% de entrada',()=>{
+test('site recusa sobremesas de Ano Novo mesmo em carrinhos antigos com preço e prazo válidos',()=>{
   const d=anoNovoDesserts[0], option=d.options[0];
   const item={id:d.id,name:d.orderName,type:'dessert',variant:option.label,quantity:1,totalCents:9290};
   const order={name:'Teste',phone:'31900000000',eventDate:'2026-12-31',eventTime:'10:00',service:'Retirada',items:[item],paymentMethod:'Cartão',summary:{productsCents:9290,couponDiscountCents:0,pixDiscountCents:0,deliveryCents:0,totalCents:9290,depositCents:5574},totalCents:9290};
   const now=Date.parse('2026-12-24T10:00:00-03:00');
-  const result=websiteOrder(order,'BB-1234567',now);
-  assert.equal(result.total,9290);
-  assert.equal(result.deposit,5574);
-  assert.ok(!result.review.includes('Conferir preços e opções com o catálogo'));
-  assert.throws(()=>websiteOrder({...order,eventDate:'2026-12-25'},'BB-1234567',now));
+  assert.throws(()=>websiteOrder(order,'BB-1234567',now),/Ano Novo foram encerradas/);
 });
